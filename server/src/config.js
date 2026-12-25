@@ -1,6 +1,6 @@
 const path = require('node:path');
 const crypto = require('node:crypto');
-require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
+require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 
 const config = {
   port: Number(process.env.PORT) || 4000,
