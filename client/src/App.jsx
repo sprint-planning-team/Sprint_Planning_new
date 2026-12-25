@@ -1,0 +1,142 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider, useAuth, roleHomePath } from './context/AuthContext';
+import { SyncProvider } from './context/SyncContext';
+import { Spinner } from './components/ui';
+import LoginPage from './pages/LoginPage';
+import CompanyHeadDashboard from './pages/CompanyHeadDashboard';
+import TeamLeaderDashboard from './pages/TeamLeaderDashboard';
+import TeamMembersPage from './pages/TeamMembersPage';
+import CreateProjectWizard from './pages/CreateProjectWizard';
+import EmployeeDashboard from './pages/EmployeeDashboard';
+
+function ProtectedRoute({ allowedRoles, children }) {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <Spinner label="Verifying session..." />
+      </div>
+    );
+  }
+  if (!user) return <Navigate to="/login" replace />;
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    return <Navigate to={roleHomePath(user.role)} replace />;
+  }
+  return children;
+}
+
+function HomeRedirect() {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <Spinner label="Loading SprintIQ..." />
+      </div>
+    );
+  }
+  if (!user) return <Navigate to="/login" replace />;
+  return <Navigate to={roleHomePath(user.role)} replace />;
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <SyncProvider>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/" element={<HomeRedirect />} />
+
+            {/* Company Head Routes */}
+            <Route
+              path="/company"
+              element={
+                <ProtectedRoute allowedRoles={['COMPANY_HEAD']}>
+                  <CompanyHeadDashboard section="overview" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/company/projects"
+              element={
+                <ProtectedRoute allowedRoles={['COMPANY_HEAD']}>
+                  <CompanyHeadDashboard section="projects" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/company/teams"
+              element={
+                <ProtectedRoute allowedRoles={['COMPANY_HEAD']}>
+                  <CompanyHeadDashboard section="teams" />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Team Leader Routes */}
+            <Route
+              path="/leader"
+              element={
+                <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+                  <TeamLeaderDashboard section="overview" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/leader/projects"
+              element={
+                <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+                  <TeamLeaderDashboard section="projects" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/leader/projects/new"
+              element={
+                <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+                  <CreateProjectWizard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/leader/projects/:projectId/plan"
+              element={
+                <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+                  <CreateProjectWizard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/leader/members"
+              element={
+                <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+                  <TeamMembersPage />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Employee Routes */}
+            <Route
+              path="/employee"
+              element={
+                <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+                  <EmployeeDashboard section="workspace" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/employee/history"
+              element={
+                <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+                  <EmployeeDashboard section="history" />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route path="*" element={<HomeRedirect />} />
+          </Routes>
+        </SyncProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}
