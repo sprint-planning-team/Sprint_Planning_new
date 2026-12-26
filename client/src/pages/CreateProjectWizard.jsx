@@ -378,7 +378,12 @@ export default function CreateProjectWizard() {
             {aiStatus && (
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-[#FCF8F4] text-[11px] font-medium">
                 <Cpu className="w-3.5 h-3.5 text-[#F27645]" />
-                <span>{aiMeta?.provider || `${aiStatus.configuredProvider} engine`}</span>
+                <span>
+                  {aiMeta?.provider ||
+                    (aiStatus.activeMode === 'llm'
+                      ? `${aiStatus.detectedProvider} LLM`
+                      : 'local-nlp-engine (no LLM key)')}
+                </span>
               </div>
             )}
           </div>
