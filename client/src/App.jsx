@@ -9,6 +9,7 @@ import TeamLeaderDashboard from './pages/TeamLeaderDashboard';
 import TeamMembersPage from './pages/TeamMembersPage';
 import CreateProjectWizard from './pages/CreateProjectWizard';
 import EmployeeDashboard from './pages/EmployeeDashboard';
+import EmployeeUpdateSheet from './pages/EmployeeUpdateSheet';
 
 function ProtectedRoute({ allowedRoles, children }) {
   const { user, loading } = useAuth();
@@ -131,6 +132,14 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={['EMPLOYEE']}>
                   <EmployeeDashboard section="history" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/employee/update/:projectId"
+              element={
+                <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+                  <EmployeeUpdateSheet />
                 </ProtectedRoute>
               }
             />

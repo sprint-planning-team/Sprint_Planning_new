@@ -1,14 +1,21 @@
 import { useEffect, useState, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   FolderKanban,
   CheckCircle2,
   AlertTriangle,
-  Send,
   Loader2,
   History,
   Zap,
   Calendar,
   Gauge,
+  Lock,
+  KeyRound,
+  ShieldCheck,
+  Clock,
+  BarChart3,
+  ArrowRight,
+  Award,
 } from 'lucide-react';
 import Layout from '../components/Layout';
 import {
@@ -19,50 +26,36 @@ import {
   LoadingSkeleton,
   Alert,
   EmptyState,
+  Modal,
+  Badge,
 } from '../components/ui';
 import TaskList from '../components/TaskList';
+import { StatusDonutChart } from '../components/charts';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useSync } from '../context/SyncContext';
-
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
-}
+import { unlockStorageKey } from './EmployeeUpdateSheet';
 
 export default function EmployeeDashboard({ section = 'workspace' }) {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { subscribe, pushToast } = useSync();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
 
-  const [updateForm, setUpdateForm] = useState({
-    taskId: '',
-    workCompleted: '',
-    completionPct: 50,
-    hoursSpent: 2,
-    remainingWork: '',
-    blockers: '',
-    status: 'IN_PROGRESS',
-    updateDate: todayIso(),
-  });
+  // Project Unlock Gate Modal state
+  const [unlockModalOpen, setUnlockModalOpen] = useState(false);
+  const [gateProjectCode, setGateProjectCode] = useState('');
+  const [gatePassword, setGatePassword] = useState('');
+  const [gateError, setGateError] = useState('');
+  const [verifying, setVerifying] = useState(false);
 
   const fetchWorkspace = useCallback(async () => {
     try {
       const res = await api.get('/api/tasks/my-workspace');
       setData(res);
       setError('');
-      setUpdateForm((prev) => {
-        if (prev.taskId || !res.tasks?.length) return prev;
-        const first = res.tasks.find((t) => t.status !== 'COMPLETED') || res.tasks[0];
-        return {
-          ...prev,
-          taskId: String(first.id),
-          completionPct: first.completion_pct,
-          status: first.status === 'NOT_STARTED' ? 'IN_PROGRESS' : first.status,
-        };
-      });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -82,60 +75,52 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
     });
   }, [subscribe, fetchWorkspace]);
 
-  const handleSelectTask = (taskOrId) => {
-    const id = typeof taskOrId === 'object' ? taskOrId.id : taskOrId;
-    const t = data?.tasks?.find((item) => String(item.id) === String(id));
-    setUpdateForm((prev) => ({
-      ...prev,
-      taskId: String(id),
-      completionPct: t ? t.completion_pct : 0,
-      status: t ? (t.status === 'NOT_STARTED' ? 'IN_PROGRESS' : t.status) : 'IN_PROGRESS',
-    }));
+  const openUnlockModal = (prefillCode = '') => {
+    setGateProjectCode(prefillCode);
+    setGatePassword('');
+    setGateError('');
+    setUnlockModalOpen(true);
   };
 
-  const handleSubmitUpdate = async (e) => {
+  const handleUnlockProject = async (e) => {
     e.preventDefault();
-    setError('');
-    if (!updateForm.taskId) return setError('Please select a task.');
-    if (updateForm.workCompleted.trim().length < 5) {
-      return setError('Please describe the work completed today (minimum 5 characters).');
+    setGateError('');
+    if (!gateProjectCode.trim() || !gatePassword) {
+      setGateError('Please enter both the Project ID and project password.');
+      return;
     }
-
-    setSubmitting(true);
+    setVerifying(true);
     try {
-      const res = await api.post('/api/progress', {
-        taskId: Number(updateForm.taskId),
-        workCompleted: updateForm.workCompleted.trim(),
-        completionPct: Number(updateForm.completionPct),
-        hoursSpent: Number(updateForm.hoursSpent),
-        remainingWork: updateForm.remainingWork.trim(),
-        blockers: updateForm.blockers.trim(),
-        status: updateForm.status,
-        updateDate: updateForm.updateDate,
+      const res = await api.post('/api/progress/verify-project', {
+        projectCode: gateProjectCode.trim().toUpperCase(),
+        password: gatePassword,
       });
-      pushToast(
-        `Progress saved! Sprint now ${res.sprint?.completion_pct}% · Project ${res.project?.completion_pct}%`,
-        'success'
-      );
-      setUpdateForm((prev) => ({
-        ...prev,
-        workCompleted: '',
-        remainingWork: '',
-        blockers: '',
-      }));
-      fetchWorkspace();
+      sessionStorage.setItem(unlockStorageKey(res.project.id), res.unlockToken);
+      setUnlockModalOpen(false);
+      pushToast(`Verified ${res.project.code} — opening update sheet`, 'success');
+      navigate(`/employee/update/${res.project.id}`);
     } catch (err) {
-      setError(err.message);
+      setGateError(err.message || 'Invalid Project ID or password.');
     } finally {
-      setSubmitting(false);
+      setVerifying(false);
     }
   };
 
   const firstName = (user?.full_name || 'there').split(' ')[0];
+  const pendingTasks = (data?.tasks || []).filter((t) => t.status !== 'COMPLETED');
   const completionPct =
     data?.stats?.totalTasks > 0
       ? Math.round((data.stats.completedTasks / data.stats.totalTasks) * 100)
       : 0;
+
+  const statusChartData = data
+    ? [
+        { name: 'Completed', value: data.stats.completedTasks, color: '#78AD83' },
+        { name: 'In Progress', value: data.stats.inProgressTasks, color: '#F27645' },
+        { name: 'Not Started', value: data.stats.notStartedTasks || 0, color: '#78A6D5' },
+        { name: 'Blocked', value: data.stats.blockedTasks, color: '#D97868' },
+      ].filter((d) => d.value > 0)
+    : [];
 
   return (
     <Layout
@@ -143,7 +128,13 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
       subtitle={
         section === 'history'
           ? 'Immutable record of every daily progress entry and logged hours'
-          : 'Your assigned sprints, deadlines, and daily progress updates synced live'
+          : 'Your pending work, available time, and personal performance analysis'
+      }
+      actions={
+        <button type="button" className="btn-primary" onClick={() => openUnlockModal('')}>
+          <Lock className="w-4 h-4" />
+          Open Update Sheet
+        </button>
       }
     >
       {error && (
@@ -160,19 +151,19 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
         <div className="space-y-6">
           {section === 'workspace' && (
             <>
-              {/* 4 KPI Cards */}
+              {/* 4 KPI Cards: Pending Work, Completion, Blockers, Available Time */}
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <KPIStatCard
-                  label="Assigned Projects"
-                  value={data.stats.activeProjects}
-                  subtitle={`${data.projects.length} total assigned`}
+                  label="Pending Work"
+                  value={data.stats.pendingTasks ?? pendingTasks.length}
+                  subtitle={`${data.stats.inProgressTasks} in progress · ${data.stats.activeProjects} active project(s)`}
                   icon={FolderKanban}
                   accent="lavender"
                 />
                 <KPIStatCard
                   label="Tasks Completed"
                   value={`${data.stats.completedTasks}/${data.stats.totalTasks}`}
-                  subtitle={`${data.stats.inProgressTasks} in progress`}
+                  subtitle={`${data.stats.totalHoursLogged || 0}h logged total`}
                   icon={CheckCircle2}
                   accent="success"
                   trend={`${completionPct}% done`}
@@ -181,21 +172,27 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
                 <KPIStatCard
                   label="Blocked / Delayed"
                   value={`${data.stats.blockedTasks}/${data.stats.delayedTasks}`}
-                  subtitle="Flag blockers in daily updates"
+                  subtitle="Review blockers before updating"
                   icon={AlertTriangle}
                   accent="danger"
                   trend={data.stats.blockedTasks > 0 ? 'Action needed' : 'Clear'}
                   trendTone={data.stats.blockedTasks > 0 ? 'negative' : 'positive'}
                 />
                 <div className="card-interactive p-5 flex flex-col justify-between gap-3">
-                  <div className="w-10 h-10 rounded-full bg-[#FDECE4] text-[#F27645] ring-4 ring-[#F27645]/10 flex items-center justify-center">
-                    <Gauge className="w-[18px] h-[18px]" />
+                  <div className="flex items-center justify-between">
+                    <div className="w-10 h-10 rounded-full bg-[#FDECE4] text-[#F27645] ring-4 ring-[#F27645]/10 flex items-center justify-center">
+                      <Gauge className="w-[18px] h-[18px]" />
+                    </div>
+                    <span className="text-[11px] font-bold text-[#4F855A] bg-[#ECF4EE] px-2.5 py-0.5 rounded-full">
+                      {data.stats.remainingCapacity}h free
+                    </span>
                   </div>
                   <div>
-                    <p className="text-[12px] font-medium text-[#89817B] mb-1.5">My Workload Capacity</p>
+                    <p className="text-[12px] font-medium text-[#89817B] mb-1.5">Available Time</p>
                     <WorkloadBar current={data.stats.currentWorkload} max={data.stats.maxCapacityHours} />
-                    <p className="mt-1.5 text-[11px] text-[#89817B]">
-                      {data.stats.remainingCapacity}h available
+                    <p className="mt-1.5 text-[11px] text-[#89817B] flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      {data.stats.hoursPerDay || 8}h/day · {data.stats.workingDaysPerWeek || 5}d/week
                     </p>
                   </div>
                 </div>
@@ -221,8 +218,8 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
                       </h2>
                       <p className="text-xs text-[#B5AEA8] mt-1">{data.currentSprint.objective}</p>
                     </div>
-                    <div className="w-full sm:w-60 shrink-0">
-                      <p className="text-[11px] text-[#B5AEA8] flex items-center gap-1.5 mb-2">
+                    <div className="w-full sm:w-64 shrink-0 space-y-2">
+                      <p className="text-[11px] text-[#B5AEA8] flex items-center gap-1.5">
                         <Calendar className="w-3.5 h-3.5 text-[#F27645]" />
                         {data.currentSprint.start_date} → {data.currentSprint.end_date}
                       </p>
@@ -242,15 +239,13 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
                 </div>
               )}
 
-              {/* Main 2-Column Workspace: Task List + Daily Update Form */}
+              {/* Pending Work + Personal Analysis Grid (No Update Sheet here) */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <div className="lg:col-span-7 space-y-5">
                   <TaskList
-                    tasks={data.tasks}
-                    title="Today's Tasks"
-                    subtitle="Select any task below to prefill your daily progress update"
-                    selectedTaskId={updateForm.taskId}
-                    onSelectTask={handleSelectTask}
+                    tasks={pendingTasks}
+                    title="Current Work Pendings"
+                    subtitle="Click Open Update Sheet and verify your Project ID & password to log progress"
                     maxHeight="max-h-[420px]"
                   />
 
@@ -261,18 +256,29 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
                       </h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {data.projects.map((p) => (
-                          <div key={p.id} className="card-interactive p-5 space-y-2.5">
+                          <div key={p.id} className="card-interactive p-5 space-y-3">
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F3EAE4] text-[#55514D] border border-[#E9DCD5]">
                                 {p.code}
                               </span>
                               <StatusBadge status={p.status} />
                             </div>
-                            <p className="text-sm font-bold font-display text-[#242321]">{p.name}</p>
-                            <p className="text-[11px] text-[#89817B]">
-                              {p.completed_tasks}/{p.my_tasks} of my tasks done · Due {p.deadline}
-                            </p>
+                            <div>
+                              <p className="text-sm font-bold font-display text-[#242321]">{p.name}</p>
+                              <p className="text-[11px] text-[#89817B] mt-0.5">
+                                {p.completed_tasks}/{p.my_tasks} tasks done · Due {p.deadline}
+                              </p>
+                            </div>
                             <ProgressBar value={p.completion_pct} showLabel />
+                            <button
+                              type="button"
+                              onClick={() => openUnlockModal(p.code)}
+                              className="w-full btn-secondary text-xs py-2 justify-center"
+                            >
+                              <Lock className="w-3.5 h-3.5 text-[#F27645]" />
+                              Update Progress ({p.code})
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         ))}
                       </div>
@@ -280,142 +286,90 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
                   )}
                 </div>
 
-                {/* Sticky Daily Progress Form */}
-                <div className="lg:col-span-5">
-                  <div className="card p-6 lg:sticky lg:top-[88px]">
-                    <h3 className="text-[15px] font-bold font-display text-[#242321]">
-                      Daily Progress Update
-                    </h3>
-                    <p className="text-xs text-[#89817B] mt-0.5 mb-5">
-                      Each entry appends to immutable history and syncs sprint progress live.
-                    </p>
-
-                    <form onSubmit={handleSubmitUpdate} className="space-y-3.5">
+                {/* Personal Analysis Column */}
+                <div className="lg:col-span-5 space-y-5">
+                  {/* Locked Update Sheet Callout */}
+                  <div className="rounded-[22px] bg-[#FDECE4] border border-[#FAD5C5] p-5 flex items-start gap-3.5">
+                    <div className="w-10 h-10 rounded-xl bg-[#111111] text-[#F27645] flex items-center justify-center shrink-0">
+                      <KeyRound className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-2">
                       <div>
-                        <label className="label">Select Task *</label>
-                        <select
-                          className="input text-xs font-medium"
-                          value={updateForm.taskId}
-                          onChange={(e) => handleSelectTask(e.target.value)}
-                          required
-                        >
-                          <option value="">Choose a task...</option>
-                          {data.tasks.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              [{t.task_code}] {t.title}
-                            </option>
-                          ))}
-                        </select>
+                        <h3 className="text-sm font-bold font-display text-[#242321]">
+                          Daily Update Sheet is Locked
+                        </h3>
+                        <p className="text-xs text-[#6B4A3A] mt-0.5 leading-relaxed">
+                          To update progress, enter your Project ID and project password provided by your Team Leader.
+                        </p>
                       </div>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="label">Date *</label>
-                          <input
-                            type="date"
-                            className="input text-xs"
-                            value={updateForm.updateDate}
-                            onChange={(e) => setUpdateForm({ ...updateForm, updateDate: e.target.value })}
-                            required
-                          />
-                        </div>
-                        <div>
-                          <label className="label">Hours Spent *</label>
-                          <input
-                            type="number"
-                            min="0"
-                            max="24"
-                            step="0.5"
-                            className="input text-xs"
-                            value={updateForm.hoursSpent}
-                            onChange={(e) => setUpdateForm({ ...updateForm, hoursSpent: e.target.value })}
-                            required
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="label">Status *</label>
-                          <select
-                            className="input text-xs"
-                            value={updateForm.status}
-                            onChange={(e) => {
-                              const st = e.target.value;
-                              setUpdateForm((prev) => ({
-                                ...prev,
-                                status: st,
-                                completionPct: st === 'COMPLETED' ? 100 : st === 'NOT_STARTED' ? 0 : prev.completionPct,
-                              }));
-                            }}
-                          >
-                            <option value="NOT_STARTED">Not Started</option>
-                            <option value="IN_PROGRESS">In Progress</option>
-                            <option value="BLOCKED">Blocked</option>
-                            <option value="COMPLETED">Completed</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="label">Completion %</label>
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            className="input text-xs"
-                            value={updateForm.completionPct}
-                            onChange={(e) => setUpdateForm({ ...updateForm, completionPct: e.target.value })}
-                            required
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="label">Work Completed Today *</label>
-                        <textarea
-                          rows={3}
-                          className="input text-xs resize-none"
-                          placeholder="Describe concrete progress achieved today..."
-                          value={updateForm.workCompleted}
-                          onChange={(e) => setUpdateForm({ ...updateForm, workCompleted: e.target.value })}
-                          required
-                        />
-                      </div>
-
-                      <div>
-                        <label className="label">Remaining Work</label>
-                        <input
-                          className="input text-xs"
-                          placeholder="Next steps pending"
-                          value={updateForm.remainingWork}
-                          onChange={(e) => setUpdateForm({ ...updateForm, remainingWork: e.target.value })}
-                        />
-                      </div>
-
-                      <div>
-                        <label className="label">Blockers / Impediments</label>
-                        <input
-                          className="input text-xs"
-                          placeholder="Anything slowing progress"
-                          value={updateForm.blockers}
-                          onChange={(e) => setUpdateForm({ ...updateForm, blockers: e.target.value })}
-                        />
-                      </div>
-
-                      <button type="submit" disabled={submitting || !data.tasks.length} className="btn-primary w-full py-2.5 mt-1">
-                        {submitting ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            Syncing Progress...
-                          </>
-                        ) : (
-                          <>
-                            <Send className="w-4 h-4" />
-                            Submit Daily Update
-                          </>
-                        )}
+                      <button
+                        type="button"
+                        onClick={() => openUnlockModal('')}
+                        className="btn-primary text-xs px-4 py-2"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        Enter Project ID &amp; Password
                       </button>
-                    </form>
+                    </div>
                   </div>
+
+                  {/* Personal Performance Analysis Card */}
+                  <div className="card p-6 space-y-5">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-full bg-[#EBF2F9] text-[#4C7BB0] flex items-center justify-center shrink-0">
+                        <BarChart3 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-[15px] font-bold font-display text-[#242321]">
+                          My Work Analysis
+                        </h3>
+                        <p className="text-xs text-[#89817B]">Task breakdown &amp; sprint readiness</p>
+                      </div>
+                    </div>
+
+                    {statusChartData.length > 0 ? (
+                      <StatusDonutChart data={statusChartData} />
+                    ) : (
+                      <p className="text-xs text-[#89817B] py-6 text-center">
+                        No assigned tasks to analyze yet.
+                      </p>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-3 text-xs pt-2 border-t border-[#E9DCD5]">
+                      <div className="rounded-xl bg-[#F6EFE9]/80 border border-[#E9DCD5] p-3">
+                        <p className="text-[#89817B]">Completion Rate</p>
+                        <p className="text-lg font-extrabold font-display text-[#242321] mt-0.5">
+                          {completionPct}%
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-[#F6EFE9]/80 border border-[#E9DCD5] p-3">
+                        <p className="text-[#89817B]">Remaining Load</p>
+                        <p className="text-lg font-extrabold font-display text-[#242321] mt-0.5">
+                          {data.stats.currentWorkload}h
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Skill Profile Card */}
+                  {data.skills?.length > 0 && (
+                    <div className="card p-5 space-y-3">
+                      <div className="flex items-center gap-2">
+                        <Award className="w-4 h-4 text-[#F27645]" />
+                        <h3 className="text-sm font-bold font-display text-[#242321]">
+                          My Skills Profile
+                        </h3>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {data.skills.map((sk) => (
+                          <Badge
+                            key={sk.skill_name}
+                            value={`${sk.skill_name} · L${sk.proficiency}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </>
@@ -431,16 +385,14 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
                 <h3 className="text-[15px] font-bold font-display text-[#242321]">
                   Daily Progress History
                 </h3>
-                <p className="text-xs text-[#89817B]">
-                  Immutable log of every submitted entry
-                </p>
+                <p className="text-xs text-[#89817B]">Immutable log of every submitted entry</p>
               </div>
             </div>
             {data.history.length === 0 ? (
               <EmptyState
                 icon={History}
                 title="No updates logged yet"
-                description="Submit your first daily progress update from My Workspace."
+                description="Click Open Update Sheet and verify your Project ID & password to submit progress."
               />
             ) : (
               <div className="overflow-x-auto">
@@ -459,7 +411,9 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
                   <tbody className="divide-y divide-[#EFE4DC]">
                     {data.history.map((h) => (
                       <tr key={h.id} className="hover:bg-[#F6EFE9]/60 transition-colors">
-                        <td className="px-5 py-3.5 whitespace-nowrap font-mono text-[#55514D]">{h.update_date}</td>
+                        <td className="px-5 py-3.5 whitespace-nowrap font-mono text-[#55514D]">
+                          {h.update_date}
+                        </td>
                         <td className="px-4 py-3.5 whitespace-nowrap">
                           <span className="font-mono font-bold text-[#E96335]">{h.task_code}</span>
                           <p className="text-[10px] text-[#89817B]">{h.project_code}</p>
@@ -467,13 +421,21 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
                         <td className="px-4 py-3.5 max-w-md">
                           <p className="text-[#242321]">{h.work_completed}</p>
                           {h.remaining_work && (
-                            <p className="text-[11px] text-[#89817B] mt-0.5">Remaining: {h.remaining_work}</p>
+                            <p className="text-[11px] text-[#89817B] mt-0.5">
+                              Remaining: {h.remaining_work}
+                            </p>
                           )}
                         </td>
                         <td className="px-3 py-3.5 text-[#C45D4D] max-w-[180px]">{h.blockers || '—'}</td>
-                        <td className="px-3 py-3.5 tabular-nums font-semibold text-[#242321]">{h.hours_spent}h</td>
-                        <td className="px-3 py-3.5"><StatusBadge status={h.status} /></td>
-                        <td className="px-5 py-3.5 text-right font-bold tabular-nums text-[#242321]">{h.completion_pct}%</td>
+                        <td className="px-3 py-3.5 tabular-nums font-semibold text-[#242321]">
+                          {h.hours_spent}h
+                        </td>
+                        <td className="px-3 py-3.5">
+                          <StatusBadge status={h.status} />
+                        </td>
+                        <td className="px-5 py-3.5 text-right font-bold tabular-nums text-[#242321]">
+                          {h.completion_pct}%
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -483,6 +445,73 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
           </div>
         </div>
       )}
+
+      {/* Unlock Project Update Sheet Modal */}
+      <Modal
+        open={unlockModalOpen}
+        onClose={() => setUnlockModalOpen(false)}
+        title="Unlock Project Update Sheet"
+      >
+        <form onSubmit={handleUnlockProject} className="space-y-4">
+          <p className="text-xs text-[#55514D] leading-relaxed">
+            Enter the <strong>Project ID</strong> and <strong>project password</strong> provided by your Team Leader to navigate to the update sheet.
+          </p>
+
+          {gateError && (
+            <Alert variant="error" onClose={() => setGateError('')}>{gateError}</Alert>
+          )}
+
+          <div>
+            <label className="label">Project ID *</label>
+            <input
+              className="input font-mono uppercase"
+              placeholder="e.g. EBP-401"
+              value={gateProjectCode}
+              onChange={(e) => setGateProjectCode(e.target.value.toUpperCase())}
+              autoFocus
+              required
+            />
+          </div>
+
+          <div>
+            <label className="label">Project Password *</label>
+            <div className="relative">
+              <KeyRound className="w-4 h-4 text-[#AAA19A] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="password"
+                className="input pl-10"
+                placeholder="Enter project update password"
+                value={gatePassword}
+                onChange={(e) => setGatePassword(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setUnlockModalOpen(false)}
+            >
+              Cancel
+            </button>
+            <button type="submit" disabled={verifying} className="btn-primary">
+              {verifying ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Verifying...
+                </>
+              ) : (
+                <>
+                  <ShieldCheck className="w-4 h-4" />
+                  Verify &amp; Open Sheet
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </Layout>
   );
 }

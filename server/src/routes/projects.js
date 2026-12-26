@@ -1,4 +1,6 @@
 const express = require('express');
+const crypto = require('node:crypto');
+const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const { query, queryOne, queryAll, runTransaction, safeJsonParse } = require('../db/connection');
 const {
@@ -42,6 +44,11 @@ async function generateProjectCode(name) {
   return exists ? `${prefix}-${Date.now().toString().slice(-4)}` : candidate;
 }
 
+function generateAccessPassword() {
+  const token = crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `SIQ-${token}`;
+}
+
 async function hydrateProject(projectId) {
   const project = await queryOne(
     `SELECT p.*, t.name AS team_name, t.department,
@@ -57,6 +64,8 @@ async function hydrateProject(projectId) {
     [projectId]
   );
   if (!project) return null;
+  project.has_access_password = Boolean(project.access_password_hash);
+  delete project.access_password_hash;
 
   const abstractRow = await queryOne(
     `SELECT * FROM project_abstracts WHERE project_id = $1 ORDER BY id DESC LIMIT 1`,
@@ -345,13 +354,19 @@ router.post('/', requireRole('TEAM_LEADER'), upload.single('abstractFile'), asyn
     });
 
     const projectCode = await generateProjectCode(name);
+    const rawAccessPassword = String(req.body?.accessPassword || req.body?.access_password || '').trim();
+    if (rawAccessPassword && rawAccessPassword.length < 4) {
+      throw new HttpError(400, 'Project update password must be at least 4 characters long.');
+    }
+    const projectAccessPassword = rawAccessPassword || generateAccessPassword();
+    const accessPasswordHash = bcrypt.hashSync(projectAccessPassword, 10);
 
     const projectId = await runTransaction(async () => {
       const insertProj = await queryOne(
-        `INSERT INTO projects (name, code, description, team_id, created_by, start_date, deadline, status, ai_provider_used)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'PLANNING', $8)
+        `INSERT INTO projects (name, code, description, team_id, created_by, start_date, deadline, status, ai_provider_used, access_password_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'PLANNING', $8, $9)
          RETURNING id`,
-        [name, projectCode, description, teamId, req.user.id, startDate, deadline, aiResult.provider]
+        [name, projectCode, description, teamId, req.user.id, startDate, deadline, aiResult.provider, accessPasswordHash]
       );
 
       const newProjectId = insertProj.id;
@@ -423,10 +438,54 @@ router.post('/', requireRole('TEAM_LEADER'), upload.single('abstractFile'), asyn
     const project = await hydrateProject(projectId);
     res.status(201).json({
       project,
+      projectAccessPassword,
       aiMeta: {
         provider: aiResult.provider,
         note: aiResult.note,
       },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT /api/projects/:id/access-password — set or regenerate the employee update sheet password (Team Leader only)
+router.put('/:id/access-password', requireRole('TEAM_LEADER'), async (req, res, next) => {
+  try {
+    const projectId = parsePositiveInt(req.params.id, 'project ID');
+    if (!(await canManageProject(req.user, projectId))) {
+      throw new HttpError(403, 'You do not have permission to manage this project password.');
+    }
+
+    const project = await queryOne(`SELECT id, code, name FROM projects WHERE id = $1`, [projectId]);
+    if (!project) throw new HttpError(404, 'Project not found.');
+
+    const rawPassword = String(req.body?.password || '').trim();
+    if (rawPassword && rawPassword.length < 4) {
+      throw new HttpError(400, 'Project password must be at least 4 characters long.');
+    }
+    const newPassword = rawPassword || generateAccessPassword();
+    const hash = bcrypt.hashSync(newPassword, 10);
+
+    await query(
+      `UPDATE projects SET access_password_hash = $1, updated_at = NOW() WHERE id = $2`,
+      [hash, projectId]
+    );
+
+    await logActivity({
+      projectId,
+      actor: req.user,
+      action: 'PROJECT_PASSWORD_UPDATED',
+      entityType: 'PROJECT',
+      entityId: projectId,
+      summary: `${req.user.full_name} updated the employee update-sheet password for ${project.code}.`,
+    });
+
+    res.json({
+      projectId,
+      projectCode: project.code,
+      accessPassword: newPassword,
+      has_access_password: true,
     });
   } catch (err) {
     next(err);

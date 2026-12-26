@@ -1,5 +1,8 @@
 const express = require('express');
-const { query, queryOne, queryAll, runTransaction } = require('../db/connection');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const config = require('../config');
+const { query, queryOne, queryAll, runTransaction, safeJsonParse } = require('../db/connection');
 const { authenticate, requireRole, canViewProject } = require('../middleware/auth');
 const { HttpError, isValidDateString, parsePositiveInt } = require('../middleware/validate');
 const { recalculateProjectMetrics, todayIso } = require('../services/progressService');
@@ -11,7 +14,163 @@ router.use(authenticate);
 
 const VALID_STATUSES = new Set(['NOT_STARTED', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED']);
 
-// POST /api/progress — append immutable daily progress update (Employees only)
+function signProjectUnlockToken(userId, project) {
+  return jwt.sign(
+    {
+      sub: userId,
+      projectId: project.id,
+      projectCode: project.code,
+      purpose: 'PROJECT_PROGRESS_UNLOCK',
+    },
+    config.jwtSecret,
+    { expiresIn: '2h' }
+  );
+}
+
+function verifyProjectUnlockToken(token, userId, expectedProjectId) {
+  if (!token) {
+    throw new HttpError(
+      403,
+      'Project update sheet is locked. Please verify the Project ID and password first.'
+    );
+  }
+  let payload;
+  try {
+    payload = jwt.verify(token, config.jwtSecret);
+  } catch {
+    throw new HttpError(
+      403,
+      'Your project unlock session expired. Please re-enter the Project ID and password.'
+    );
+  }
+  if (
+    payload.purpose !== 'PROJECT_PROGRESS_UNLOCK' ||
+    Number(payload.sub) !== Number(userId) ||
+    Number(payload.projectId) !== Number(expectedProjectId)
+  ) {
+    throw new HttpError(403, 'Invalid unlock session for this project. Please verify again.');
+  }
+  return payload;
+}
+
+async function getEmployeeProjectSheet(userId, projectId) {
+  const project = await queryOne(
+    `SELECT id, name, code, description, status, completion_pct, start_date, deadline, is_delayed
+     FROM projects WHERE id = $1`,
+    [projectId]
+  );
+  if (!project) throw new HttpError(404, 'Project not found.');
+
+  const rawTasks = await queryAll(
+    `SELECT tk.*, s.sprint_number, s.name AS sprint_name, s.status AS sprint_status,
+            s.start_date AS sprint_start, s.end_date AS sprint_end, s.completion_pct AS sprint_completion
+     FROM task_assignments ta
+     JOIN tasks tk ON tk.id = ta.task_id
+     JOIN sprints s ON s.id = tk.sprint_id
+     WHERE ta.employee_id = $1 AND tk.project_id = $2
+     ORDER BY
+       CASE tk.status
+         WHEN 'BLOCKED' THEN 1
+         WHEN 'IN_PROGRESS' THEN 2
+         WHEN 'NOT_STARTED' THEN 3
+         ELSE 4
+       END,
+       tk.due_date ASC`,
+    [userId, projectId]
+  );
+
+  const tasks = rawTasks.map((tk) => ({
+    ...tk,
+    is_delayed: Boolean(tk.is_delayed),
+    required_skills: safeJsonParse(tk.required_skills_json, []),
+    dependency_codes: safeJsonParse(tk.dependency_codes_json, []),
+  }));
+
+  const history = await queryAll(
+    `SELECT dpu.*, tk.task_code, tk.title AS task_title, s.sprint_number, s.name AS sprint_name
+     FROM daily_progress_updates dpu
+     JOIN tasks tk ON tk.id = dpu.task_id
+     JOIN sprints s ON s.id = dpu.sprint_id
+     WHERE dpu.employee_id = $1 AND dpu.project_id = $2
+     ORDER BY dpu.update_date DESC, dpu.created_at DESC, dpu.id DESC
+     LIMIT 50`,
+    [userId, projectId]
+  );
+
+  return { project, tasks, history };
+}
+
+// POST /api/progress/verify-project — unlock employee update sheet using Project ID + password
+router.post('/verify-project', requireRole('EMPLOYEE'), async (req, res, next) => {
+  try {
+    const projectCode = String(req.body?.projectCode || req.body?.project_code || '').trim().toUpperCase();
+    const password = String(req.body?.password || '');
+
+    if (!projectCode || !password) {
+      throw new HttpError(400, 'Please enter both the Project ID and project password.');
+    }
+
+    const project = await queryOne(
+      `SELECT id, code, name, status, access_password_hash
+       FROM projects
+       WHERE UPPER(code) = $1
+       LIMIT 1`,
+      [projectCode]
+    );
+    if (!project) {
+      throw new HttpError(404, `No project found with ID "${projectCode}".`);
+    }
+
+    const assigned = await queryOne(
+      `SELECT 1 AS ok FROM task_assignments ta
+       JOIN tasks tk ON tk.id = ta.task_id
+       WHERE tk.project_id = $1 AND ta.employee_id = $2
+       LIMIT 1`,
+      [project.id, req.user.id]
+    );
+    if (!assigned) {
+      throw new HttpError(403, `You do not have tasks assigned on project ${project.code}.`);
+    }
+
+    if (!project.access_password_hash) {
+      throw new HttpError(
+        403,
+        `No update password has been set for ${project.code} yet. Please ask your Team Leader to set one.`
+      );
+    }
+
+    const valid = bcrypt.compareSync(password, project.access_password_hash);
+    if (!valid) {
+      throw new HttpError(401, 'Incorrect project password. Please check with your Team Leader.');
+    }
+
+    const unlockToken = signProjectUnlockToken(req.user.id, project);
+    const sheet = await getEmployeeProjectSheet(req.user.id, project.id);
+
+    res.json({
+      unlocked: true,
+      unlockToken,
+      ...sheet,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/progress/sheet/:projectId — load unlocked project update sheet (requires valid unlock token)
+router.get('/sheet/:projectId', requireRole('EMPLOYEE'), async (req, res, next) => {
+  try {
+    const projectId = parsePositiveInt(req.params.projectId, 'project ID');
+    const unlockToken = String(req.headers['x-project-unlock-token'] || '').trim();
+    verifyProjectUnlockToken(unlockToken, req.user.id, projectId);
+    const sheet = await getEmployeeProjectSheet(req.user.id, projectId);
+    res.json({ unlocked: true, ...sheet });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/progress — append immutable daily progress update (Employees only, requires unlocked project token)
 router.post('/', requireRole('EMPLOYEE'), async (req, res, next) => {
   try {
     const taskId = parsePositiveInt(req.body?.taskId || req.body?.task_id, 'task ID');
@@ -51,6 +210,12 @@ router.post('/', requireRole('EMPLOYEE'), async (req, res, next) => {
     if (!task) {
       throw new HttpError(403, 'You can only submit progress updates for tasks assigned to you.');
     }
+
+    // Strictly verify project unlock token matches this user and project
+    const unlockToken = String(
+      req.headers['x-project-unlock-token'] || req.body?.unlockToken || ''
+    ).trim();
+    verifyProjectUnlockToken(unlockToken, req.user.id, task.project_id);
 
     const effectiveCompletion = status === 'COMPLETED' ? 100 : status === 'NOT_STARTED' ? 0 : Math.round(completionPct * 10) / 10;
     const effectiveStatus = effectiveCompletion >= 100 ? 'COMPLETED' : status;

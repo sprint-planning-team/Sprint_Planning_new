@@ -189,13 +189,14 @@ async function seed() {
       );
     }
 
+    const defaultProjectPassHash = bcrypt.hashSync('Project@123', 10);
     const insProject = async (...args) =>
       (
         await queryOne(
-          `INSERT INTO projects (name, code, description, team_id, created_by, start_date, deadline, status, ai_provider_used, approved_at, approved_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'local-nlp-engine', NOW() - INTERVAL '20 days', $9)
+          `INSERT INTO projects (name, code, description, team_id, created_by, start_date, deadline, status, ai_provider_used, access_password_hash, approved_at, approved_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'local-nlp-engine', $10, NOW() - INTERVAL '20 days', $9)
            RETURNING id`,
-          args
+          [...args, defaultProjectPassHash]
         )
       ).id;
 

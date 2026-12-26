@@ -101,6 +101,7 @@ async function initSchema() {
       completion_pct DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (completion_pct BETWEEN 0 AND 100),
       is_delayed INTEGER NOT NULL DEFAULT 0 CHECK (is_delayed IN (0, 1)),
       ai_provider_used TEXT NOT NULL DEFAULT '',
+      access_password_hash TEXT NOT NULL DEFAULT '',
       approved_at TIMESTAMPTZ,
       approved_by INTEGER,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -251,6 +252,12 @@ async function initSchema() {
     CREATE INDEX IF NOT EXISTS idx_progress_task ON daily_progress_updates(task_id, update_date);
     CREATE INDEX IF NOT EXISTS idx_progress_employee ON daily_progress_updates(employee_id, update_date);
     CREATE INDEX IF NOT EXISTS idx_activity_project ON project_activity_logs(project_id, created_at);
+  `);
+
+  // Safe idempotent migration for existing databases
+  await query(`
+    ALTER TABLE projects
+    ADD COLUMN IF NOT EXISTS access_password_hash TEXT NOT NULL DEFAULT '';
   `);
 }
 

@@ -15,6 +15,8 @@ import {
   Save,
   ShieldCheck,
   Users,
+  KeyRound,
+  Copy,
 } from 'lucide-react';
 import Layout from '../components/Layout';
 import {
@@ -79,6 +81,7 @@ export default function CreateProjectWizard() {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
   const [aiMeta, setAiMeta] = useState(null);
+  const [createdPassword, setCreatedPassword] = useState('');
   const [approveConfirmOpen, setApproveConfirmOpen] = useState(false);
   const [dragActive, setDragActive] = useState(false);
 
@@ -90,6 +93,7 @@ export default function CreateProjectWizard() {
     startDate: defaultDate(0),
     deadline: defaultDate(45),
     targetSprints: '',
+    accessPassword: '',
     abstractText: '',
   });
   const [abstractFile, setAbstractFile] = useState(null);
@@ -153,6 +157,7 @@ export default function CreateProjectWizard() {
       fd.append('startDate', form.startDate);
       fd.append('deadline', form.deadline);
       if (form.targetSprints) fd.append('targetSprints', form.targetSprints);
+      if (form.accessPassword.trim()) fd.append('accessPassword', form.accessPassword.trim());
       fd.append('abstractText', form.abstractText.trim());
       if (abstractFile) fd.append('abstractFile', abstractFile);
 
@@ -161,6 +166,7 @@ export default function CreateProjectWizard() {
       setEditableSprints(structuredClone(res.project.sprints || []));
       setValidation(res.project.validation || null);
       setAiMeta(res.aiMeta);
+      setCreatedPassword(res.projectAccessPassword || '');
       setPlanDirty(false);
       setStep(2);
       pushToast(`Generated ${res.project.sprints.length} sprints via ${res.aiMeta?.provider}`, 'success');
@@ -423,6 +429,35 @@ export default function CreateProjectWizard() {
           </div>
 
           {error && <Alert variant="error" onClose={() => setError('')}>{error}</Alert>}
+          {createdPassword && project && (
+            <div className="rounded-2xl bg-[#ECF4EE] border border-[#CEE3D3] p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 text-xs text-[#2D5535]">
+                <div className="w-9 h-9 rounded-xl bg-white border border-[#CEE3D3] text-[#4F855A] flex items-center justify-center shrink-0">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="font-bold text-[#242321]">
+                    Employee Update Sheet Credentials — Share with your team
+                  </p>
+                  <p className="mt-0.5 font-mono">
+                    Project ID: <strong>{project.code}</strong> · Password: <strong>{createdPassword}</strong>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary text-xs py-1.5"
+                onClick={() => {
+                  navigator.clipboard?.writeText(`Project ID: ${project.code}\nPassword: ${createdPassword}`);
+                  pushToast('Project ID & password copied!', 'success');
+                }}
+              >
+                <Copy className="w-3.5 h-3.5" />
+                Copy
+              </button>
+            </div>
+          )}
+
           {aiMeta?.note && step === 2 && (
             <Alert
               variant={aiMeta.provider === 'local-nlp-engine' ? 'warning' : 'info'}
@@ -487,8 +522,8 @@ export default function CreateProjectWizard() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
-                <div className="md:col-span-3">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+                <div className="md:col-span-6">
                   <label className="label">Project Description</label>
                   <input
                     className="input"
@@ -497,7 +532,7 @@ export default function CreateProjectWizard() {
                     onChange={(e) => setForm({ ...form, description: e.target.value })}
                   />
                 </div>
-                <div>
+                <div className="md:col-span-3">
                   <label className="label">Target Sprints</label>
                   <select
                     className="input"
@@ -511,6 +546,21 @@ export default function CreateProjectWizard() {
                     <option value="5">5 Sprints</option>
                     <option value="6">6 Sprints</option>
                   </select>
+                </div>
+                <div className="md:col-span-3">
+                  <label className="label">
+                    Update Sheet Password <span className="normal-case font-normal text-[#AAA19A]">(auto if blank)</span>
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="w-4 h-4 text-[#AAA19A] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      className="input pl-9 font-mono text-xs"
+                      placeholder="Auto (e.g. SIQ-A3F9)"
+                      value={form.accessPassword}
+                      onChange={(e) => setForm({ ...form, accessPassword: e.target.value })}
+                    />
+                  </div>
                 </div>
               </div>
 

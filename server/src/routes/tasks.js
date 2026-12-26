@@ -94,9 +94,9 @@ router.get('/my-workspace', requireRole('EMPLOYEE'), async (req, res, next) => {
       sprints.find((s) => s.status === 'ACTIVE' || s.status === 'DELAYED') || sprints[0] || null;
 
     const capacity = (await queryOne(
-      `SELECT max_capacity_hours, hours_per_day FROM employee_capacity WHERE user_id = $1`,
+      `SELECT max_capacity_hours, hours_per_day, working_days_per_week FROM employee_capacity WHERE user_id = $1`,
       [userId]
-    )) || { max_capacity_hours: 80, hours_per_day: 8 };
+    )) || { max_capacity_hours: 80, hours_per_day: 8, working_days_per_week: 5 };
 
     const skills = await queryAll(
       `SELECT skill_name, proficiency, years_used FROM employee_skills WHERE user_id = $1`,
@@ -120,16 +120,25 @@ router.get('/my-workspace', requireRole('EMPLOYEE'), async (req, res, next) => {
       .filter((t) => t.status !== 'COMPLETED')
       .reduce((acc, t) => acc + Number(t.estimated_hours) * (1 - Number(t.completion_pct || 0) / 100), 0);
 
+    const totalHoursLogged = Math.round(
+      history.reduce((acc, h) => acc + Number(h.hours_spent || 0), 0) * 10
+    ) / 10;
+
     res.json({
       stats: {
         activeProjects: Array.from(projectMap.values()).filter((p) => p.status !== 'COMPLETED').length,
         totalTasks: tasks.length,
         completedTasks: tasks.filter((t) => t.status === 'COMPLETED').length,
+        pendingTasks: tasks.filter((t) => t.status !== 'COMPLETED').length,
+        notStartedTasks: tasks.filter((t) => t.status === 'NOT_STARTED').length,
         inProgressTasks: tasks.filter((t) => t.status === 'IN_PROGRESS').length,
         blockedTasks: tasks.filter((t) => t.status === 'BLOCKED').length,
         delayedTasks: tasks.filter((t) => t.is_delayed).length,
         currentWorkload: Math.round(currentWorkload * 10) / 10,
         maxCapacityHours: capacity.max_capacity_hours,
+        hoursPerDay: capacity.hours_per_day,
+        workingDaysPerWeek: capacity.working_days_per_week,
+        totalHoursLogged,
         remainingCapacity: Math.max(0, Math.round((capacity.max_capacity_hours - currentWorkload) * 10) / 10),
       },
       skills,

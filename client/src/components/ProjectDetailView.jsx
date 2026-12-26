@@ -11,6 +11,9 @@ import {
   FileText,
   ChevronDown,
   ChevronUp,
+  KeyRound,
+  Copy,
+  Loader2,
 } from 'lucide-react';
 import { Avatar, Badge, StatusBadge, PriorityBadge, ProgressBar, Alert, Modal } from './ui';
 import { SprintTimelineBar } from './charts';
@@ -23,6 +26,28 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
   const [expandedSprints, setExpandedSprints] = useState(() =>
     new Set((project?.sprints || []).map((s) => s.id))
   );
+  const [passModalOpen, setPassModalOpen] = useState(false);
+  const [newAccessPass, setNewAccessPass] = useState('');
+  const [savedAccessPass, setSavedAccessPass] = useState('');
+  const [passError, setPassError] = useState('');
+  const [savingPass, setSavingPass] = useState(false);
+
+  const handleSaveAccessPassword = async (e, autoGenerate = false) => {
+    e?.preventDefault();
+    setPassError('');
+    setSavingPass(true);
+    try {
+      const res = await api.put(`/api/projects/${project.id}/access-password`, {
+        password: autoGenerate ? '' : newAccessPass.trim(),
+      });
+      setSavedAccessPass(res.accessPassword);
+      setNewAccessPass('');
+    } catch (err) {
+      setPassError(err.message);
+    } finally {
+      setSavingPass(false);
+    }
+  };
 
   if (!project) return null;
 
@@ -79,12 +104,27 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
             <h2 className="text-xl font-extrabold font-display text-[#242321]">{project.name}</h2>
             <p className="text-sm text-[#55514D] max-w-3xl">{project.description}</p>
           </div>
-          {!readOnly && ['DRAFT', 'PLANNING'].includes(project.status) && onOpenWizard && (
-            <button className="btn-primary" onClick={() => onOpenWizard(project.id)}>
-              <Sparkles className="w-4 h-4" />
-              Edit Plan & Allocate
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {!readOnly && (
+              <button
+                type="button"
+                className="btn-secondary text-xs"
+                onClick={() => {
+                  setPassError('');
+                  setPassModalOpen(true);
+                }}
+              >
+                <KeyRound className="w-3.5 h-3.5 text-[#F27645]" />
+                Update Password
+              </button>
+            )}
+            {!readOnly && ['DRAFT', 'PLANNING'].includes(project.status) && onOpenWizard && (
+              <button className="btn-primary" onClick={() => onOpenWizard(project.id)}>
+                <Sparkles className="w-4 h-4" />
+                Edit Plan & Allocate
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="mt-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pt-5 border-t border-[#E9DCD5] text-xs">
@@ -553,6 +593,72 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
             ))}
           </div>
         )}
+      </Modal>
+      {/* Employee Update Password Modal (Team Leader) */}
+      <Modal
+        open={passModalOpen}
+        onClose={() => setPassModalOpen(false)}
+        title={`Employee Update Access — ${project.code}`}
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-[#55514D] leading-relaxed">
+            Employees must enter Project ID <strong className="font-mono">{project.code}</strong> and this password to unlock the daily progress update sheet.
+          </p>
+
+          {passError && (
+            <Alert variant="error" onClose={() => setPassError('')}>{passError}</Alert>
+          )}
+
+          {savedAccessPass && (
+            <div className="rounded-2xl bg-[#ECF4EE] border border-[#CEE3D3] p-4 flex items-center justify-between gap-3">
+              <div className="text-xs text-[#2D5535]">
+                <p className="font-bold">New password saved — share with your team:</p>
+                <p className="font-mono text-sm mt-1">
+                  ID: <strong>{project.code}</strong> · Pass: <strong>{savedAccessPass}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary text-xs py-1.5"
+                onClick={() => navigator.clipboard?.writeText(`Project ID: ${project.code}\nPassword: ${savedAccessPass}`)}
+              >
+                <Copy className="w-3.5 h-3.5" />
+                Copy
+              </button>
+            </div>
+          )}
+
+          <form onSubmit={(e) => handleSaveAccessPassword(e, false)} className="space-y-3">
+            <div>
+              <label className="label">Set Custom Password (min 4 chars)</label>
+              <input
+                type="text"
+                className="input font-mono text-xs"
+                placeholder="e.g. TeamPass@2026"
+                value={newAccessPass}
+                onChange={(e) => setNewAccessPass(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={savingPass}
+                className="btn-secondary text-xs"
+                onClick={() => handleSaveAccessPassword(null, true)}
+              >
+                {savingPass ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
+                Auto-Generate
+              </button>
+              <button
+                type="submit"
+                disabled={savingPass || newAccessPass.trim().length < 4}
+                className="btn-primary text-xs"
+              >
+                {savingPass ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save Password'}
+              </button>
+            </div>
+          </form>
+        </div>
       </Modal>
     </div>
   );
