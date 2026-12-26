@@ -1,4 +1,24 @@
 const TOKEN_KEY = 'sprintiq_token';
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+
+export function resolveApiUrl(path) {
+  if (!API_BASE || /^https?:\/\//i.test(path)) return path;
+  return `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+export function resolveWsUrl(token) {
+  const explicitWs = (import.meta.env.VITE_WS_URL || '').replace(/\/$/, '');
+  const encoded = encodeURIComponent(token);
+  if (explicitWs) {
+    return `${explicitWs}/ws?token=${encoded}`;
+  }
+  if (API_BASE && /^https?:\/\//i.test(API_BASE)) {
+    const wsBase = API_BASE.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
+    return `${wsBase}/ws?token=${encoded}`;
+  }
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}/ws?token=${encoded}`;
+}
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY);
@@ -27,7 +47,7 @@ export async function apiRequest(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  const response = await fetch(path, {
+  const response = await fetch(resolveApiUrl(path), {
     ...options,
     headers,
     body: isFormData

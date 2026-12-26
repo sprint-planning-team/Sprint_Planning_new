@@ -2,6 +2,9 @@
   "name": "sprintiq-platform",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "description": "Role-Based AI Sprint Planning & Project Management Platform",
   "scripts": {
     "dev": "concurrently -n server,client -c blue,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",

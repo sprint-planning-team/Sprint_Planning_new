@@ -19,10 +19,22 @@ const aiRoutes = require('./routes/ai');
 
 initSchema();
 
+const allowedOrigins = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+
 const app = express();
 app.use(
   cors({
-    origin: (origin, cb) => cb(null, true),
+    origin: (origin, cb) => {
+      if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes('*')) {
+        return cb(null, true);
+      }
+      const normalized = origin.replace(/\/$/, '');
+      if (allowedOrigins.includes(normalized)) return cb(null, true);
+      return cb(new Error(`CORS origin not allowed: ${origin}`));
+    },
     credentials: true,
   })
 );
@@ -67,7 +79,7 @@ app.use(errorHandler);
 const server = http.createServer(app);
 attachWebSocket(server);
 
-server.listen(config.port, () => {
+server.listen(config.port, '0.0.0.0', () => {
   const userCount = db.prepare(`SELECT COUNT(*) AS count FROM users`).get().count;
   console.log(`SprintIQ Server listening on http://localhost:${config.port}`);
   if (userCount === 0) {

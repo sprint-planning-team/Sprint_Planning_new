@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
-import { getToken } from '../api/client';
+import { getToken, resolveWsUrl } from '../api/client';
 import { useAuth } from './AuthContext';
 
 const SyncContext = createContext(null);
@@ -43,8 +43,7 @@ export function SyncProvider({ children }) {
       const token = getToken();
       if (!token || cancelled) return;
 
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}`;
+      const wsUrl = resolveWsUrl(token);
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 

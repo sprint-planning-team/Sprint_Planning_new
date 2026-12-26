@@ -2,6 +2,9 @@
   "name": "sprintiq-server",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "main": "src/index.js",
   "scripts": {
     "dev": "node --watch src/index.js",
