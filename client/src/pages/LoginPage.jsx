@@ -1,18 +1,47 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Zap, Lock, Mail, Loader2, ShieldCheck, Sparkles, BarChart3, Users } from 'lucide-react';
+import { Zap, Lock, Mail, Loader2, ShieldCheck, Sparkles, BarChart3, Users, User, Briefcase } from 'lucide-react';
 import { useAuth, roleHomePath } from '../context/AuthContext';
+import { api } from '../api/client';
 import { Alert } from '../components/ui';
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, register } = useAuth();
   const navigate = useNavigate();
+
+  const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+
+  // Sign Up state
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [signupPassword, setSignupPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [title, setTitle] = useState('');
+  const [experienceLevel, setExperienceLevel] = useState('MID');
+  const [teamId, setTeamId] = useState('');
+  const [teams, setTeams] = useState([]);
+
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = async (e) => {
+  useEffect(() => {
+    if (mode !== 'signup' || teams.length > 0) return;
+    api
+      .get('/api/auth/teams')
+      .then((res) => setTeams(Array.isArray(res?.teams) ? res.teams : []))
+      .catch(() => {
+        // Non-blocking: team selection is optional
+      });
+  }, [mode, teams.length]);
+
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setError('');
+  };
+
+  const handleSignIn = async (e) => {
     e.preventDefault();
     setError('');
     if (!identifier.trim() || !password) {
@@ -26,6 +55,44 @@ export default function LoginPage() {
       navigate(roleHomePath(user.role), { replace: true });
     } catch (err) {
       setError(err.message || 'Authentication failed. Please check your credentials.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSignUp = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (fullName.trim().length < 2) {
+      setError('Please enter your full name.');
+      return;
+    }
+    if (!email.trim()) {
+      setError('Please enter your email address.');
+      return;
+    }
+    if (signupPassword.length < 8) {
+      setError('Password must be at least 8 characters long.');
+      return;
+    }
+    if (signupPassword !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const user = await register({
+        fullName: fullName.trim(),
+        email: email.trim().toLowerCase(),
+        password: signupPassword,
+        title: title.trim(),
+        experienceLevel,
+        teamId: teamId ? Number(teamId) : null,
+      });
+      navigate(roleHomePath(user.role), { replace: true });
+    } catch (err) {
+      setError(err.message || 'Could not create account. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -81,7 +148,7 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* Right Login Form */}
+      {/* Right Auth Form */}
       <div className="flex items-center justify-center p-6 sm:p-12 bg-slate-50">
         <div className="w-full max-w-md space-y-6">
           <div className="flex items-center gap-2.5 lg:hidden justify-center mb-2">
@@ -92,10 +159,44 @@ export default function LoginPage() {
           </div>
 
           <div className="card p-8 shadow-sm">
-            <div className="mb-6">
-              <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Sign in to SprintIQ</h2>
+            {/* Sign In / Sign Up Tabs */}
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 mb-6" role="tablist" aria-label="Authentication mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'signin'}
+                onClick={() => switchMode('signin')}
+                className={`py-2 text-sm font-semibold rounded-lg transition-all ${
+                  mode === 'signin'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'signup'}
+                onClick={() => switchMode('signup')}
+                className={`py-2 text-sm font-semibold rounded-lg transition-all ${
+                  mode === 'signup'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Sign Up
+              </button>
+            </div>
+
+            <div className="mb-5">
+              <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+                {mode === 'signin' ? 'Sign in to SprintIQ' : 'Create your account'}
+              </h2>
               <p className="text-sm text-slate-500 mt-1">
-                Enter your work email or employee ID to access your dashboard.
+                {mode === 'signin'
+                  ? 'Enter your work email or employee ID to access your dashboard.'
+                  : 'Register a new employee account to join SprintIQ.'}
               </p>
             </div>
 
@@ -107,61 +208,233 @@ export default function LoginPage() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label htmlFor="identifier" className="label">
-                  Email or Employee ID
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    id="identifier"
-                    type="text"
-                    className="input pl-10"
-                    placeholder="name@company.com or EMP-001"
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    autoComplete="username"
-                    required
-                  />
+            {mode === 'signin' ? (
+              <form onSubmit={handleSignIn} className="space-y-4">
+                <div>
+                  <label htmlFor="identifier" className="label">
+                    Email or Employee ID
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="identifier"
+                      type="text"
+                      className="input pl-10"
+                      placeholder="name@company.com or EMP-001"
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      autoComplete="username"
+                      required
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <div>
-                <label htmlFor="password" className="label">
-                  Password
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    id="password"
-                    type="password"
-                    className="input pl-10"
-                    placeholder="Enter your password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="current-password"
-                    required
-                  />
+                <div>
+                  <label htmlFor="password" className="label">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="password"
+                      type="password"
+                      className="input pl-10"
+                      placeholder="Enter your password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="current-password"
+                      required
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <button type="submit" disabled={submitting} className="btn-primary w-full py-2.5 mt-2">
-                {submitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Signing in...
-                  </>
-                ) : (
-                  'Login'
+                <button type="submit" disabled={submitting} className="btn-primary w-full py-2.5 mt-2">
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Signing in...
+                    </>
+                  ) : (
+                    'Sign In'
+                  )}
+                </button>
+
+                <p className="text-center text-xs text-slate-500 pt-1">
+                  Don&apos;t have an account?{' '}
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signup')}
+                    className="font-semibold text-brand-600 hover:text-brand-700"
+                  >
+                    Create one
+                  </button>
+                </p>
+              </form>
+            ) : (
+              <form onSubmit={handleSignUp} className="space-y-3.5">
+                <div>
+                  <label htmlFor="fullName" className="label">
+                    Full Name
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="fullName"
+                      type="text"
+                      className="input pl-10"
+                      placeholder="Jane Doe"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      autoComplete="name"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="signupEmail" className="label">
+                    Work Email
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="signupEmail"
+                      type="email"
+                      className="input pl-10"
+                      placeholder="jane@company.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      autoComplete="email"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="signupPassword" className="label">
+                      Password
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        id="signupPassword"
+                        type="password"
+                        className="input pl-10"
+                        placeholder="Min 8 chars"
+                        value={signupPassword}
+                        onChange={(e) => setSignupPassword(e.target.value)}
+                        autoComplete="new-password"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="confirmPassword" className="label">
+                      Confirm Password
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        id="confirmPassword"
+                        type="password"
+                        className="input pl-10"
+                        placeholder="Repeat password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        autoComplete="new-password"
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="title" className="label">
+                      Job Title <span className="text-slate-400 font-normal">(optional)</span>
+                    </label>
+                    <div className="relative">
+                      <Briefcase className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        id="title"
+                        type="text"
+                        className="input pl-10"
+                        placeholder="Software Engineer"
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="experienceLevel" className="label">
+                      Experience Level
+                    </label>
+                    <select
+                      id="experienceLevel"
+                      className="input"
+                      value={experienceLevel}
+                      onChange={(e) => setExperienceLevel(e.target.value)}
+                    >
+                      <option value="JUNIOR">Junior</option>
+                      <option value="MID">Mid-Level</option>
+                      <option value="SENIOR">Senior</option>
+                      <option value="LEAD">Lead</option>
+                    </select>
+                  </div>
+                </div>
+
+                {teams.length > 0 && (
+                  <div>
+                    <label htmlFor="teamId" className="label">
+                      Join Team <span className="text-slate-400 font-normal">(optional)</span>
+                    </label>
+                    <select
+                      id="teamId"
+                      className="input"
+                      value={teamId}
+                      onChange={(e) => setTeamId(e.target.value)}
+                    >
+                      <option value="">No team yet</option>
+                      {teams.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({t.department})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 )}
-              </button>
-            </form>
+
+                <button type="submit" disabled={submitting} className="btn-primary w-full py-2.5 mt-2">
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Creating account...
+                    </>
+                  ) : (
+                    'Create Account'
+                  )}
+                </button>
+
+                <p className="text-center text-xs text-slate-500 pt-1">
+                  Already have an account?{' '}
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signin')}
+                    className="font-semibold text-brand-600 hover:text-brand-700"
+                  >
+                    Sign in
+                  </button>
+                </p>
+              </form>
+            )}
 
             <div className="mt-6 pt-5 border-t border-slate-100 flex items-center gap-2 text-[11px] text-slate-500">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>
-                Your workspace (Company Head, Team Leader, or Employee) is assigned automatically from your authenticated database profile.
+                {mode === 'signin'
+                  ? 'Your workspace (Company Head, Team Leader, or Employee) is assigned automatically from your authenticated database profile.'
+                  : 'New accounts are created as Employee accounts with default capacity (80 hrs/sprint). Contact an admin to request elevated roles.'}
               </span>
             </div>
           </div>

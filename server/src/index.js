@@ -8,6 +8,7 @@ const { db } = require('./db/connection');
 const { initSchema } = require('./db/schema');
 const { attachWebSocket } = require('./services/wsHub');
 const { errorHandler } = require('./middleware/validate');
+const { seed } = require('./db/seed');
 
 const authRoutes = require('./routes/auth');
 const companyRoutes = require('./routes/company');
@@ -18,6 +19,13 @@ const progressRoutes = require('./routes/progress');
 const aiRoutes = require('./routes/ai');
 
 initSchema();
+
+// Auto-seed idempotently when starting against an empty database (e.g. fresh container)
+const initialUserCount = db.prepare(`SELECT COUNT(*) AS count FROM users`).get().count;
+if (initialUserCount === 0) {
+  console.log('Database is empty — running automatic initial seed...');
+  seed();
+}
 
 const allowedOrigins = (process.env.CORS_ORIGIN || '')
   .split(',')
@@ -33,7 +41,8 @@ app.use(
       }
       const normalized = origin.replace(/\/$/, '');
       if (allowedOrigins.includes(normalized)) return cb(null, true);
-      return cb(new Error(`CORS origin not allowed: ${origin}`));
+      console.warn(`Blocked CORS request from origin: ${origin}`);
+      return cb(null, false);
     },
     credentials: true,
   })
