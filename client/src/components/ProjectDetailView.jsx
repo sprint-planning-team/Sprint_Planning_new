@@ -12,7 +12,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
-import { Avatar, Badge, ProgressBar, Alert, Modal } from './ui';
+import { Avatar, Badge, StatusBadge, PriorityBadge, ProgressBar, Alert, Modal } from './ui';
 import { SprintTimelineBar } from './charts';
 import { api } from '../api/client';
 
@@ -65,19 +65,19 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-mono font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded border border-brand-200">
+              <span className="text-xs font-mono font-bold text-[#E96335] bg-[#FDECE4] px-2.5 py-0.5 rounded-full border border-[#FAD5C5]">
                 {project.code}
               </span>
-              <Badge value={project.status} />
-              {project.is_delayed && <Badge value="DELAYED" label="Schedule Risk" />}
+              <StatusBadge status={project.status} />
+              {project.is_delayed && <StatusBadge status="DELAYED" label="Schedule Risk" />}
               {readOnly && (
-                <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                  Read-Only View
+                <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#F3EAE4] text-[#55514D] border border-[#E9DCD5]">
+                  Read-Only
                 </span>
               )}
             </div>
-            <h2 className="text-xl font-bold text-slate-900">{project.name}</h2>
-            <p className="text-sm text-slate-600 max-w-3xl">{project.description}</p>
+            <h2 className="text-xl font-extrabold font-display text-[#242321]">{project.name}</h2>
+            <p className="text-sm text-[#55514D] max-w-3xl">{project.description}</p>
           </div>
           {!readOnly && ['DRAFT', 'PLANNING'].includes(project.status) && onOpenWizard && (
             <button className="btn-primary" onClick={() => onOpenWizard(project.id)}>
@@ -87,45 +87,45 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
           )}
         </div>
 
-        <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4 pt-5 border-t border-slate-100 text-xs">
+        <div className="mt-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pt-5 border-t border-[#E9DCD5] text-xs">
           <div>
-            <p className="text-slate-500 font-medium flex items-center gap-1">
+            <p className="text-[#89817B] font-medium flex items-center gap-1">
               <Users className="w-3.5 h-3.5" /> Assigned Team
             </p>
-            <p className="font-semibold text-slate-900 mt-1">{project.team_name}</p>
-            {project.leader_name && <p className="text-slate-500 text-[11px]">Lead: {project.leader_name}</p>}
+            <p className="font-semibold text-[#242321] mt-1">{project.team_name}</p>
+            {project.leader_name && <p className="text-[#89817B] text-[11px]">Lead: {project.leader_name}</p>}
           </div>
           <div>
-            <p className="text-slate-500 font-medium flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5" /> Start → Deadline
+            <p className="text-[#89817B] font-medium flex items-center gap-1">
+              <Calendar className="w-3.5 h-3.5" /> Timeline
             </p>
-            <p className="font-semibold text-slate-900 mt-1">{project.start_date}</p>
-            <p className="text-slate-500 text-[11px]">Due {project.deadline}</p>
+            <p className="font-semibold text-[#242321] mt-1">{project.start_date}</p>
+            <p className="text-[#89817B] text-[11px]">Due {project.deadline}</p>
           </div>
           <div>
-            <p className="text-slate-500 font-medium">Completion</p>
-            <p className="text-lg font-bold text-slate-900 mt-0.5 tabular-nums">{project.completion_pct}%</p>
+            <p className="text-[#89817B] font-medium">Completion</p>
+            <p className="text-lg font-bold font-display text-[#242321] mt-0.5 tabular-nums">{project.completion_pct}%</p>
           </div>
           <div>
-            <p className="text-slate-500 font-medium flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> Tasks Done
+            <p className="text-[#89817B] font-medium flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#78AD83]" /> Tasks Done
             </p>
-            <p className="text-lg font-bold text-emerald-600 mt-0.5 tabular-nums">
-              {completedCount} <span className="text-xs font-normal text-slate-400">/ {allTasks.length}</span>
+            <p className="text-lg font-bold font-display text-[#4F855A] mt-0.5 tabular-nums">
+              {completedCount} <span className="text-xs font-normal text-[#AAA19A]">/ {allTasks.length}</span>
             </p>
           </div>
           <div>
-            <p className="text-slate-500 font-medium flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5 text-blue-500" /> Pending
+            <p className="text-[#89817B] font-medium flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5 text-[#78A6D5]" /> Pending
             </p>
-            <p className="text-lg font-bold text-slate-900 mt-0.5 tabular-nums">{pendingCount}</p>
+            <p className="text-lg font-bold font-display text-[#242321] mt-0.5 tabular-nums">{pendingCount}</p>
           </div>
           <div>
-            <p className="text-slate-500 font-medium flex items-center gap-1">
-              <AlertTriangle className="w-3.5 h-3.5 text-red-500" /> Delayed / Blocked
+            <p className="text-[#89817B] font-medium flex items-center gap-1">
+              <AlertTriangle className="w-3.5 h-3.5 text-[#D97868]" /> Late / Blocked
             </p>
-            <p className="text-lg font-bold text-red-600 mt-0.5 tabular-nums">
-              {delayedCount} <span className="text-xs font-normal text-slate-400">/ {blockedCount}</span>
+            <p className="text-lg font-bold font-display text-[#C45D4D] mt-0.5 tabular-nums">
+              {delayedCount} <span className="text-xs font-normal text-[#AAA19A]">/ {blockedCount}</span>
             </p>
           </div>
         </div>
@@ -135,16 +135,16 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
         </div>
       </div>
 
-      {/* Sub-navigation Tabs */}
-      <div className="border-b border-slate-200 flex gap-1 overflow-x-auto">
+      {/* Tabs */}
+      <div className="border-b border-[#E9DCD5] flex gap-1 overflow-x-auto">
         {tabs.map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={`px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 transition-colors ${
               activeTab === tab.id
-                ? 'border-brand-600 text-brand-700'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+                ? 'border-[#F27645] text-[#242321]'
+                : 'border-transparent text-[#89817B] hover:text-[#242321]'
             }`}
           >
             {tab.label}
@@ -152,7 +152,7 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
         ))}
       </div>
 
-      {/* TAB: Sprints & Tasks */}
+      {/* Sprints & Tasks */}
       {activeTab === 'sprints' && (
         <div className="space-y-4">
           {(project.sprints || []).map((sprint) => {
@@ -161,56 +161,56 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
               <div key={sprint.id} className="card overflow-hidden">
                 <button
                   onClick={() => toggleSprint(sprint.id)}
-                  className="w-full px-5 py-4 flex flex-wrap items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors text-left"
+                  className="w-full px-5 py-4 flex flex-wrap items-center justify-between gap-4 hover:bg-[#F6EFE9]/60 transition-colors text-left"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-bold text-slate-500">Sprint {sprint.sprint_number}</span>
-                      <h3 className="text-sm font-bold text-slate-900">{sprint.name}</h3>
-                      <Badge value={sprint.status} />
-                      {sprint.is_delayed && <Badge value="DELAYED" label="Delayed" />}
+                      <span className="text-xs font-bold text-[#F27645]">Sprint {sprint.sprint_number}</span>
+                      <h3 className="text-sm font-bold font-display text-[#242321]">{sprint.name}</h3>
+                      <StatusBadge status={sprint.status} />
+                      {sprint.is_delayed && <StatusBadge status="DELAYED" label="Delayed" />}
                     </div>
-                    <p className="text-xs text-slate-500 mt-1">{sprint.objective}</p>
-                    <p className="text-[11px] text-slate-400 mt-1">
+                    <p className="text-xs text-[#55514D] mt-1">{sprint.objective}</p>
+                    <p className="text-[11px] text-[#89817B] mt-1">
                       {sprint.start_date} → {sprint.end_date} ({sprint.duration_days} days) · {sprint.tasks?.length || 0} tasks
                     </p>
                   </div>
                   <div className="flex items-center gap-4 w-48 shrink-0">
                     <ProgressBar value={sprint.completion_pct} showLabel />
-                    {isOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                    {isOpen ? <ChevronUp className="w-4 h-4 text-[#89817B]" /> : <ChevronDown className="w-4 h-4 text-[#89817B]" />}
                   </div>
                 </button>
 
                 {isOpen && (
-                  <div className="border-t border-slate-100 overflow-x-auto">
+                  <div className="border-t border-[#E9DCD5] overflow-x-auto">
                     <table className="w-full text-left border-collapse">
-                      <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+                      <thead className="table-head">
                         <tr>
-                          <th className="px-4 py-2.5 font-semibold">Task</th>
-                          <th className="px-3 py-2.5 font-semibold">Assignee</th>
-                          <th className="px-3 py-2.5 font-semibold">Priority</th>
-                          <th className="px-3 py-2.5 font-semibold">Status</th>
-                          <th className="px-3 py-2.5 font-semibold">Effort</th>
-                          <th className="px-3 py-2.5 font-semibold">Due</th>
-                          <th className="px-3 py-2.5 font-semibold w-36">Progress</th>
-                          <th className="px-3 py-2.5 font-semibold text-right">Details</th>
+                          <th className="px-4 py-2.5">Task</th>
+                          <th className="px-3 py-2.5">Assignee</th>
+                          <th className="px-3 py-2.5">Priority</th>
+                          <th className="px-3 py-2.5">Status</th>
+                          <th className="px-3 py-2.5">Effort</th>
+                          <th className="px-3 py-2.5">Due</th>
+                          <th className="px-3 py-2.5 w-36">Progress</th>
+                          <th className="px-4 py-2.5 text-right">Details</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 text-xs">
+                      <tbody className="divide-y divide-[#EFE4DC] text-xs">
                         {(sprint.tasks || []).map((task) => (
-                          <tr key={task.id} className="hover:bg-slate-50/70">
+                          <tr key={task.id} className="hover:bg-[#F6EFE9]/60 transition-colors">
                             <td className="px-4 py-3 max-w-xs">
                               <div className="flex items-center gap-1.5">
-                                <span className="font-mono text-[11px] font-bold text-slate-500">{task.task_code}</span>
+                                <span className="font-mono text-[11px] font-bold text-[#89817B]">{task.task_code}</span>
                                 {task.is_delayed && (
-                                  <AlertTriangle className="w-3.5 h-3.5 text-red-500 shrink-0" title="Delayed" />
+                                  <AlertTriangle className="w-3.5 h-3.5 text-[#D97868] shrink-0" title="Delayed" />
                                 )}
                               </div>
-                              <p className="font-semibold text-slate-900 mt-0.5">{task.title}</p>
+                              <p className="font-semibold text-[#242321] mt-0.5">{task.title}</p>
                               {task.required_skills?.length > 0 && (
                                 <div className="flex flex-wrap gap-1 mt-1">
                                   {task.required_skills.map((sk) => (
-                                    <span key={sk} className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">
+                                    <span key={sk} className="text-[10px] px-1.5 py-0.5 bg-[#F3EAE4] border border-[#E9DCD5] text-[#55514D] rounded-full">
                                       {sk}
                                     </span>
                                   ))}
@@ -222,39 +222,37 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
                                 <div className="flex items-center gap-2">
                                   <Avatar name={task.assignee_name} color={task.assignee_avatar_color} size="w-6 h-6 text-[10px]" />
                                   <div>
-                                    <p className="font-medium text-slate-800">{task.assignee_name}</p>
-                                    <p className="text-[10px] text-slate-400">{task.assignment_source} · {task.assignee_experience}</p>
+                                    <p className="font-medium text-[#242321]">{task.assignee_name}</p>
+                                    <p className="text-[10px] text-[#89817B]">{task.assignment_source} · {task.assignee_experience}</p>
                                   </div>
                                 </div>
                               ) : (
-                                <span className="text-amber-600 font-medium">Unassigned</span>
+                                <span className="text-[#B88928] font-medium">Unassigned</span>
                               )}
                             </td>
-                            <td className="px-3 py-3"><Badge value={task.priority} /></td>
-                            <td className="px-3 py-3"><Badge value={task.status} /></td>
-                            <td className="px-3 py-3 tabular-nums text-slate-700 whitespace-nowrap">
+                            <td className="px-3 py-3"><PriorityBadge priority={task.priority} /></td>
+                            <td className="px-3 py-3"><StatusBadge status={task.status} /></td>
+                            <td className="px-3 py-3 tabular-nums text-[#55514D] whitespace-nowrap">
                               {task.actual_hours}h / {task.estimated_hours}h
                             </td>
-                            <td className={`px-3 py-3 whitespace-nowrap tabular-nums ${task.is_delayed ? 'text-red-600 font-semibold' : 'text-slate-600'}`}>
+                            <td className={`px-3 py-3 whitespace-nowrap tabular-nums ${task.is_delayed ? 'text-[#C45D4D] font-semibold' : 'text-[#55514D]'}`}>
                               {task.due_date || sprint.end_date}
                             </td>
                             <td className="px-3 py-3">
                               <ProgressBar value={task.completion_pct} showLabel />
                             </td>
-                            <td className="px-3 py-3 text-right whitespace-nowrap space-x-1">
+                            <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
                               {task.explanation && (
                                 <button
                                   onClick={() => setSelectedExplanationTask(task)}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 text-slate-600 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200 text-[11px] font-medium"
-                                  title="View AI allocation explanation"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[#DCCDC5] bg-[#FCF8F4] text-[#55514D] hover:bg-[#FDECE4] hover:text-[#E96335] hover:border-[#F27645]/40 text-[11px] font-medium"
                                 >
                                   <Info className="w-3 h-3" /> Why?
                                 </button>
                               )}
                               <button
                                 onClick={() => openTaskHistory(task)}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-100 text-[11px] font-medium"
-                                title="View daily progress history"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[#DCCDC5] bg-[#FCF8F4] text-[#55514D] hover:bg-[#F6EFE9] text-[11px] font-medium"
                               >
                                 <History className="w-3 h-3" /> Log
                               </button>
@@ -271,11 +269,11 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
         </div>
       )}
 
-      {/* TAB: Timeline & Delays */}
+      {/* Timeline & Delays */}
       {activeTab === 'timeline' && (
         <div className="space-y-5">
           <div className="card p-6">
-            <h3 className="text-sm font-bold text-slate-900 mb-4">Project Sprint Timeline</h3>
+            <h3 className="text-sm font-bold font-display text-[#242321] mb-4">Project Sprint Timeline</h3>
             <SprintTimelineBar
               sprints={project.sprints}
               projectStart={project.start_date}
@@ -284,25 +282,25 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
           </div>
 
           <div className="card p-6">
-            <h3 className="text-sm font-bold text-slate-900 mb-3">Delayed & Blocked Tasks</h3>
+            <h3 className="text-sm font-bold font-display text-[#242321] mb-3">Delayed & Blocked Tasks</h3>
             {delayedCount === 0 && blockedCount === 0 ? (
               <Alert variant="success" title="On Track">
                 No tasks are currently delayed or blocked in this project.
               </Alert>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {allTasks
                   .filter((t) => t.is_delayed || t.status === 'BLOCKED')
                   .map((t) => (
-                    <div key={t.id} className="border border-red-200 bg-red-50/60 rounded-lg p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div key={t.id} className="border border-[#EFCBC5] bg-[#FAEBE8]/70 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
                       <div>
-                        <span className="font-mono font-bold text-red-700 mr-2">{t.task_code}</span>
-                        <span className="font-semibold text-slate-900">{t.title}</span>
-                        <p className="text-slate-600 mt-0.5">
+                        <span className="font-mono font-bold text-[#C45D4D] mr-2">{t.task_code}</span>
+                        <span className="font-semibold text-[#242321]">{t.title}</span>
+                        <p className="text-[#55514D] mt-0.5">
                           Assignee: {t.assignee_name || 'Unassigned'} · Due: {t.due_date} · Progress: {t.completion_pct}%
                         </p>
                       </div>
-                      <Badge value={t.status === 'BLOCKED' ? 'BLOCKED' : 'DELAYED'} />
+                      <StatusBadge status={t.status === 'BLOCKED' ? 'BLOCKED' : 'DELAYED'} />
                     </div>
                   ))}
               </div>
@@ -311,52 +309,52 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
         </div>
       )}
 
-      {/* TAB: Employee Progress */}
+      {/* Employee Progress */}
       {activeTab === 'team' && (
         <div className="card overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900">Individual Employee Progress</h3>
-            <p className="text-xs text-slate-500">Task completion, effort logged, and remaining workload on this project.</p>
+          <div className="px-5 py-4 border-b border-[#E9DCD5]">
+            <h3 className="text-sm font-bold font-display text-[#242321]">Individual Employee Progress</h3>
+            <p className="text-xs text-[#89817B]">Task completion, effort logged, and remaining workload on this project.</p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
-              <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+              <thead className="table-head">
                 <tr>
-                  <th className="px-5 py-3 font-semibold">Employee</th>
-                  <th className="px-4 py-3 font-semibold">Experience</th>
-                  <th className="px-4 py-3 font-semibold">Completed / Total</th>
-                  <th className="px-4 py-3 font-semibold">Hours (Actual / Est.)</th>
-                  <th className="px-4 py-3 font-semibold">Delayed</th>
-                  <th className="px-5 py-3 font-semibold w-44">Completion</th>
+                  <th className="px-5 py-3">Employee</th>
+                  <th className="px-4 py-3">Experience</th>
+                  <th className="px-4 py-3">Completed / Total</th>
+                  <th className="px-4 py-3">Hours (Actual / Est.)</th>
+                  <th className="px-4 py-3">Delayed</th>
+                  <th className="px-5 py-3 w-44">Completion</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#EFE4DC]">
                 {(project.employeeProgress || []).map((ep) => (
-                  <tr key={ep.employee_id} className="hover:bg-slate-50/70">
-                    <td className="px-5 py-3">
+                  <tr key={ep.employee_id} className="hover:bg-[#F6EFE9]/60">
+                    <td className="px-5 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <Avatar name={ep.full_name} color={ep.avatar_color} />
                         <div>
-                          <p className="font-semibold text-slate-900">{ep.full_name}</p>
-                          <p className="text-[11px] text-slate-500">{ep.title}</p>
+                          <p className="font-semibold text-[#242321]">{ep.full_name}</p>
+                          <p className="text-[11px] text-[#89817B]">{ep.title}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3"><Badge value={ep.experience_level} /></td>
-                    <td className="px-4 py-3 font-semibold tabular-nums">
+                    <td className="px-4 py-3.5"><Badge value={ep.experience_level} /></td>
+                    <td className="px-4 py-3.5 font-semibold tabular-nums text-[#242321]">
                       {ep.completed_tasks} / {ep.total_tasks}
                     </td>
-                    <td className="px-4 py-3 tabular-nums text-slate-700">
+                    <td className="px-4 py-3.5 tabular-nums text-[#55514D]">
                       {ep.actual_hours}h / {ep.assigned_hours}h
                     </td>
-                    <td className="px-4 py-3 tabular-nums">
+                    <td className="px-4 py-3.5 tabular-nums">
                       {ep.delayed_tasks > 0 ? (
-                        <span className="text-red-600 font-bold">{ep.delayed_tasks}</span>
+                        <span className="text-[#C45D4D] font-bold">{ep.delayed_tasks}</span>
                       ) : (
-                        <span className="text-emerald-600">0</span>
+                        <span className="text-[#4F855A] font-semibold">0</span>
                       )}
                     </td>
-                    <td className="px-5 py-3"><ProgressBar value={ep.completion_pct} showLabel /></td>
+                    <td className="px-5 py-3.5"><ProgressBar value={ep.completion_pct} showLabel /></td>
                   </tr>
                 ))}
               </tbody>
@@ -365,69 +363,69 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
         </div>
       )}
 
-      {/* TAB: AI Analysis & Abstract */}
+      {/* AI Analysis & Abstract */}
       {activeTab === 'analysis' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div className="card p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-brand-600" /> Project Abstract
+              <h3 className="text-sm font-bold font-display text-[#242321] flex items-center gap-2">
+                <FileText className="w-4 h-4 text-[#F27645]" /> Project Abstract
               </h3>
               {project.ai_provider_used && (
-                <span className="text-[10px] font-mono px-2 py-0.5 bg-brand-50 text-brand-700 rounded border border-brand-200">
+                <span className="text-[10px] font-mono px-2.5 py-0.5 bg-[#FDECE4] text-[#E96335] rounded-full border border-[#FAD5C5]">
                   {project.ai_provider_used}
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-600 whitespace-pre-wrap leading-relaxed bg-slate-50 rounded-lg p-4 border border-slate-100">
+            <p className="text-xs text-[#55514D] whitespace-pre-wrap leading-relaxed bg-[#F6EFE9] rounded-2xl p-4 border border-[#E9DCD5]">
               {project.abstract?.raw_text || 'No abstract recorded.'}
             </p>
             {project.abstract?.source_filename && (
-              <p className="text-[11px] text-slate-500">
-                Source file: <span className="font-semibold">{project.abstract.source_filename}</span> ({project.abstract.file_type})
+              <p className="text-[11px] text-[#89817B]">
+                Source file: <span className="font-semibold text-[#242321]">{project.abstract.source_filename}</span> ({project.abstract.file_type})
               </p>
             )}
           </div>
 
           <div className="card p-5 space-y-4 text-xs">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-brand-600" /> Structured AI Analysis
+            <h3 className="text-sm font-bold font-display text-[#242321] flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#F27645]" /> Structured AI Analysis
             </h3>
             {project.abstract?.ai_analysis?.objectives?.length > 0 && (
               <div>
-                <p className="font-semibold text-slate-800 mb-1">Objectives</p>
-                <ul className="list-disc pl-4 space-y-1 text-slate-600">
+                <p className="font-semibold text-[#242321] mb-1">Objectives</p>
+                <ul className="list-disc pl-4 space-y-1 text-[#55514D]">
                   {project.abstract.ai_analysis.objectives.map((o, i) => <li key={i}>{o}</li>)}
                 </ul>
               </div>
             )}
             {project.abstract?.ai_analysis?.functional_requirements?.length > 0 && (
               <div>
-                <p className="font-semibold text-slate-800 mb-1">Functional Requirements</p>
-                <ul className="list-disc pl-4 space-y-1 text-slate-600">
+                <p className="font-semibold text-[#242321] mb-1">Functional Requirements</p>
+                <ul className="list-disc pl-4 space-y-1 text-[#55514D]">
                   {project.abstract.ai_analysis.functional_requirements.map((r, i) => <li key={i}>{r}</li>)}
                 </ul>
               </div>
             )}
             {project.abstract?.ai_analysis?.technical_requirements?.length > 0 && (
               <div>
-                <p className="font-semibold text-slate-800 mb-1">Technical Requirements</p>
-                <ul className="list-disc pl-4 space-y-1 text-slate-600">
+                <p className="font-semibold text-[#242321] mb-1">Technical Requirements</p>
+                <ul className="list-disc pl-4 space-y-1 text-[#55514D]">
                   {project.abstract.ai_analysis.technical_requirements.map((r, i) => <li key={i}>{r}</li>)}
                 </ul>
               </div>
             )}
             {project.abstract?.ai_analysis?.potential_risks?.length > 0 && (
               <div>
-                <p className="font-semibold text-slate-800 mb-1">Potential Risks</p>
+                <p className="font-semibold text-[#242321] mb-1.5">Potential Risks</p>
                 <div className="space-y-1.5">
                   {project.abstract.ai_analysis.potential_risks.map((rk, i) => (
-                    <div key={i} className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200/70">
+                    <div key={i} className="p-3 rounded-2xl bg-[#FBF3E1] border border-[#F0DCB0]">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-900">{rk.risk}</span>
+                        <span className="font-semibold text-[#242321]">{rk.risk}</span>
                         <Badge value={rk.severity || 'MEDIUM'} />
                       </div>
-                      <p className="text-slate-600 mt-0.5">Mitigation: {rk.mitigation}</p>
+                      <p className="text-[#6E4F12] mt-0.5">Mitigation: {rk.mitigation}</p>
                     </div>
                   ))}
                 </div>
@@ -437,20 +435,20 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
         </div>
       )}
 
-      {/* TAB: Activity */}
+      {/* Activity */}
       {activeTab === 'activity' && (
         <div className="card p-5">
-          <h3 className="text-sm font-bold text-slate-900 mb-4">Project Activity History</h3>
+          <h3 className="text-sm font-bold font-display text-[#242321] mb-4">Project Activity History</h3>
           <div className="space-y-3">
             {(project.activity || []).length === 0 ? (
-              <p className="text-xs text-slate-400">No activity recorded yet.</p>
+              <p className="text-xs text-[#89817B]">No activity recorded yet.</p>
             ) : (
               project.activity.map((item) => (
-                <div key={item.id} className="flex items-start gap-3 text-xs pb-3 border-b border-slate-100 last:border-0">
-                  <div className="w-2 h-2 rounded-full bg-brand-500 mt-1.5 shrink-0" />
+                <div key={item.id} className="flex items-start gap-3 text-xs pb-3 border-b border-[#EFE4DC] last:border-0">
+                  <div className="w-2 h-2 rounded-full bg-[#F27645] mt-1.5 shrink-0" />
                   <div className="flex-1 min-w-0">
-                    <p className="text-slate-800 font-medium">{item.summary}</p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
+                    <p className="text-[#242321] font-medium">{item.summary}</p>
+                    <p className="text-[11px] text-[#89817B] mt-0.5">
                       {item.actor_name} ({item.actor_role?.replace('_', ' ')}) · {item.created_at}
                     </p>
                   </div>
@@ -483,19 +481,19 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
                 ['Workload After', `${selectedExplanationTask.explanation.workload_after}h`],
                 ['Remaining Cap.', `${selectedExplanationTask.explanation.remaining_capacity}h / ${selectedExplanationTask.explanation.max_capacity}h`],
               ].map(([k, v]) => (
-                <div key={k} className="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
-                  <p className="text-[10px] uppercase font-semibold text-slate-500">{k}</p>
-                  <p className="text-sm font-bold text-slate-900 mt-0.5 tabular-nums">{v}</p>
+                <div key={k} className="p-3 rounded-2xl bg-[#F6EFE9] border border-[#E9DCD5]">
+                  <p className="text-[10px] uppercase font-semibold text-[#89817B]">{k}</p>
+                  <p className="text-sm font-bold font-display text-[#242321] mt-0.5 tabular-nums">{v}</p>
                 </div>
               ))}
             </div>
 
             {selectedExplanationTask.explanation.matched_skills?.length > 0 && (
               <div>
-                <p className="font-semibold text-slate-800 mb-1.5">Matched Skills</p>
+                <p className="font-semibold text-[#242321] mb-1.5">Matched Skills</p>
                 <div className="flex flex-wrap gap-1.5">
                   {selectedExplanationTask.explanation.matched_skills.map((sk) => (
-                    <span key={sk} className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+                    <span key={sk} className="px-2.5 py-0.5 rounded-full bg-[#ECF4EE] text-[#4F855A] border border-[#CEE3D3] font-medium">
                       {sk}
                     </span>
                   ))}
@@ -505,15 +503,15 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
 
             {selectedExplanationTask.explanation.alternatives?.length > 0 && (
               <div>
-                <p className="font-semibold text-slate-800 mb-1.5">Why Other Employees Were Not Preferred</p>
+                <p className="font-semibold text-[#242321] mb-1.5">Why Other Employees Were Not Preferred</p>
                 <div className="space-y-1.5">
                   {selectedExplanationTask.explanation.alternatives.map((alt, i) => (
-                    <div key={i} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex justify-between gap-3">
+                    <div key={i} className="p-3 rounded-2xl bg-[#F6EFE9] border border-[#E9DCD5] flex justify-between gap-3">
                       <div>
-                        <p className="font-semibold text-slate-800">{alt.full_name}</p>
-                        <p className="text-slate-600">{alt.reason}</p>
+                        <p className="font-semibold text-[#242321]">{alt.full_name}</p>
+                        <p className="text-[#55514D]">{alt.reason}</p>
                       </div>
-                      <span className="font-mono font-semibold text-slate-500 shrink-0">{alt.score}</span>
+                      <span className="font-mono font-semibold text-[#89817B] shrink-0">{alt.score}</span>
                     </div>
                   ))}
                 </div>
@@ -531,25 +529,25 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
         subtitle={taskHistoryModal?.task?.title}
       >
         {(taskHistoryModal?.updates || []).length === 0 ? (
-          <p className="text-xs text-slate-500 py-6 text-center">No daily progress updates submitted for this task yet.</p>
+          <p className="text-xs text-[#89817B] py-6 text-center">No daily progress updates submitted yet.</p>
         ) : (
           <div className="space-y-3">
             {taskHistoryModal.updates.map((u) => (
-              <div key={u.id} className="border border-slate-200 rounded-lg p-3.5 text-xs space-y-1.5">
+              <div key={u.id} className="border border-[#E9DCD5] bg-white/70 rounded-2xl p-4 text-xs space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold text-slate-900">{u.update_date} · {u.employee_name}</span>
+                  <span className="font-bold text-[#242321]">{u.update_date} · {u.employee_name}</span>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-slate-600">{u.hours_spent}h spent</span>
-                    <Badge value={u.status} />
-                    <span className="font-bold text-brand-700">{u.completion_pct}%</span>
+                    <span className="font-mono text-[#55514D]">{u.hours_spent}h spent</span>
+                    <StatusBadge status={u.status} />
+                    <span className="font-bold text-[#E96335]">{u.completion_pct}%</span>
                   </div>
                 </div>
-                <p className="text-slate-700"><span className="font-semibold">Completed:</span> {u.work_completed}</p>
+                <p className="text-[#55514D]"><span className="font-semibold text-[#242321]">Completed:</span> {u.work_completed}</p>
                 {u.remaining_work && (
-                  <p className="text-slate-600"><span className="font-semibold">Remaining:</span> {u.remaining_work}</p>
+                  <p className="text-[#55514D]"><span className="font-semibold text-[#242321]">Remaining:</span> {u.remaining_work}</p>
                 )}
                 {u.blockers && (
-                  <p className="text-red-600"><span className="font-semibold">Blockers:</span> {u.blockers}</p>
+                  <p className="text-[#C45D4D]"><span className="font-semibold">Blockers:</span> {u.blockers}</p>
                 )}
               </div>
             ))}

@@ -17,7 +17,15 @@ import {
   Users,
 } from 'lucide-react';
 import Layout from '../components/Layout';
-import { Badge, Alert, Spinner, WorkloadBar, ConfirmDialog } from '../components/ui';
+import {
+  Badge,
+  StatusBadge,
+  PriorityBadge,
+  Alert,
+  Spinner,
+  WorkloadBar,
+  ConfirmationDialog,
+} from '../components/ui';
 import { api } from '../api/client';
 import { useSync } from '../context/SyncContext';
 
@@ -40,6 +48,7 @@ export default function CreateProjectWizard() {
   const [error, setError] = useState('');
   const [aiMeta, setAiMeta] = useState(null);
   const [approveConfirmOpen, setApproveConfirmOpen] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
 
   // Step 1 form
   const [form, setForm] = useState({
@@ -83,6 +92,14 @@ export default function CreateProjectWizard() {
   useEffect(() => {
     loadInitial();
   }, [loadInitial]);
+
+  const handleDropFile = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file) setAbstractFile(file);
+  };
 
   // STEP 1: Submit Abstract -> AI Analysis & Sprint Generation
   const handleAnalyze = async (e) => {
@@ -234,7 +251,6 @@ export default function CreateProjectWizard() {
     }
   };
 
-  // STEP 2 -> 3: Save if dirty and run Intelligent Workload-Aware Allocation
   const handleRunAllocation = async () => {
     setError('');
     if (planDirty) {
@@ -261,7 +277,6 @@ export default function CreateProjectWizard() {
     }
   };
 
-  // STEP 3: Manual Assignment Override (Deterministically validated by backend)
   const handleReassign = async (taskId, newEmployeeId) => {
     setError('');
     setWorking(true);
@@ -280,7 +295,6 @@ export default function CreateProjectWizard() {
     }
   };
 
-  // Final Approve & Launch
   const handleApprove = async () => {
     setWorking(true);
     setError('');
@@ -298,19 +312,22 @@ export default function CreateProjectWizard() {
     }
   };
 
-  const stepsMeta = [
-    { id: 1, label: 'Project & Abstract' },
-    { id: 2, label: 'AI Analysis & Edit Plan' },
-    { id: 3, label: 'Allocate & Approve' },
+  const studioStages = [
+    { id: 1, label: 'Upload Abstract', target: 1 },
+    { id: 2, label: 'AI Analysis', target: 2 },
+    { id: 3, label: 'Sprint Plan', target: 2 },
+    { id: 4, label: 'Allocation', target: 3 },
+    { id: 5, label: 'Review & Launch', target: 3 },
   ];
 
+  const visualActiveStage = step === 1 ? 1 : step === 2 ? 3 : 5;
   const analysis = project?.abstract?.ai_analysis || {};
   const allTasks = project?.sprints?.flatMap((s) => s.tasks || []) || [];
 
   return (
     <Layout
-      title={project ? `Plan: ${project.name}` : 'Create AI-Powered Project'}
-      subtitle="Analyze project abstract, customize sprints, allocate fairly by capacity, and launch"
+      title={project ? `Studio: ${project.name}` : 'AI Sprint Planning Studio'}
+      subtitle="Upload a project abstract, review AI-generated sprints, balance workload, and launch"
       actions={
         <button className="btn-secondary" onClick={() => navigate('/leader')}>
           <ArrowLeft className="w-4 h-4" />
@@ -322,63 +339,66 @@ export default function CreateProjectWizard() {
         <Spinner label="Loading teams and AI engine status..." />
       ) : (
         <div className="space-y-6">
-          {/* Stepper */}
-          <div className="card px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3 sm:gap-6">
-              {stepsMeta.map((s, idx) => {
-                const active = step === s.id;
-                const done = step > s.id;
+          {/* 5-Stage Visual Studio Stepper */}
+          <div className="rounded-[22px] bg-[#111111] border border-[#262422] text-white px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              {studioStages.map((st, idx) => {
+                const done = visualActiveStage > st.id || (step === 3 && st.id <= 4);
+                const active = visualActiveStage === st.id;
+                const clickable = Boolean(project) || st.target === 1;
                 return (
-                  <div key={s.id} className="flex items-center gap-2.5">
+                  <div key={st.id} className="flex items-center gap-2">
                     <button
                       type="button"
-                      disabled={!project && s.id > 1}
-                      onClick={() => (project || s.id === 1) && setStep(s.id)}
-                      className={`w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center transition-colors ${
-                        done
-                          ? 'bg-emerald-600 text-white'
-                          : active
-                          ? 'bg-brand-600 text-white ring-4 ring-brand-100'
-                          : 'bg-slate-100 text-slate-400'
+                      disabled={!clickable}
+                      onClick={() => clickable && setStep(st.target)}
+                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                        active
+                          ? 'bg-[#F27645] text-white shadow-pill'
+                          : done
+                          ? 'bg-[#78AD83]/20 text-[#9DD0A7] border border-[#78AD83]/30'
+                          : 'bg-white/5 text-[#89817B]'
                       }`}
                     >
-                      {done ? <CheckCircle2 className="w-4 h-4" /> : s.id}
+                      {done && !active ? (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      ) : (
+                        <span className="text-[10px] font-bold">{st.id}</span>
+                      )}
+                      <span className="hidden md:inline">{st.label}</span>
                     </button>
-                    <span className={`text-xs font-semibold ${active ? 'text-slate-900' : 'text-slate-500'}`}>
-                      {s.label}
-                    </span>
-                    {idx < stepsMeta.length - 1 && <div className="hidden sm:block w-8 h-px bg-slate-200 ml-2" />}
+                    {idx < studioStages.length - 1 && (
+                      <div className="w-3 sm:w-5 h-px bg-[#2A2826]" />
+                    )}
                   </div>
                 );
               })}
             </div>
 
             {aiStatus && (
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium">
-                <Cpu className="w-3.5 h-3.5 text-brand-600" />
-                <span>AI Engine: {aiMeta?.provider || `${aiStatus.configuredProvider} (fallback ready)`}</span>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-[#FCF8F4] text-[11px] font-medium">
+                <Cpu className="w-3.5 h-3.5 text-[#F27645]" />
+                <span>{aiMeta?.provider || `${aiStatus.configuredProvider} engine`}</span>
               </div>
             )}
           </div>
 
-          {error && (
-            <Alert variant="error" onClose={() => setError('')}>{error}</Alert>
-          )}
+          {error && <Alert variant="error" onClose={() => setError('')}>{error}</Alert>}
           {aiMeta?.note && step === 2 && (
             <Alert variant="info" title={`Generated via ${aiMeta.provider}`}>
               {aiMeta.note}
             </Alert>
           )}
 
-          {/* STEP 1: Project Details & Abstract Upload */}
+          {/* STEP 1: Upload Project Abstract */}
           {step === 1 && (
-            <form onSubmit={handleAnalyze} className="card p-6 space-y-5">
+            <form onSubmit={handleAnalyze} className="card p-6 lg:p-8 space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
                   <label className="label">Project Name *</label>
                   <input
                     className="input"
-                    placeholder="e.g. Smart Inventory & Demand Forecasting Platform"
+                    placeholder="e.g. Smart Inventory & Forecasting Platform"
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                     required
@@ -425,7 +445,7 @@ export default function CreateProjectWizard() {
                 <label className="label">Project Description</label>
                 <input
                   className="input"
-                  placeholder="Short executive summary of the project"
+                  placeholder="Concise executive summary of project scope"
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                 />
@@ -437,15 +457,29 @@ export default function CreateProjectWizard() {
                   <textarea
                     rows={8}
                     className="input resize-y"
-                    placeholder="Paste your detailed project abstract here including objectives, core modules, target technologies (React, Node.js, Python, SQL, AI/LLM, etc.), security/auth needs, reporting dashboards, integrations, and testing expectations..."
+                    placeholder="Paste objectives, modules, target stack (React, Node.js, Python, PostgreSQL, AI/LLM...), security/auth needs, reporting dashboards, and QA expectations..."
                     value={form.abstractText}
                     onChange={(e) => setForm({ ...form, abstractText: e.target.value })}
                   />
                 </div>
 
                 <div>
-                  <label className="label">Upload Abstract (PDF / TXT)</label>
-                  <label className="flex flex-col items-center justify-center h-[196px] border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 hover:bg-brand-50/40 hover:border-brand-400 cursor-pointer transition-colors p-4 text-center">
+                  <label className="label">Upload File (PDF / TXT / MD)</label>
+                  <label
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragActive(true);
+                    }}
+                    onDragLeave={() => setDragActive(false)}
+                    onDrop={handleDropFile}
+                    className={`flex flex-col items-center justify-center h-[196px] border-2 border-dashed rounded-2xl cursor-pointer transition-all p-5 text-center ${
+                      dragActive
+                        ? 'border-[#F27645] bg-[#FDECE4]/70 scale-[1.01]'
+                        : abstractFile
+                        ? 'border-[#78AD83] bg-[#ECF4EE]/60'
+                        : 'border-[#DCCDC5] bg-[#F6EFE9]/60 hover:border-[#F27645] hover:bg-[#FDECE4]/40'
+                    }`}
+                  >
                     <input
                       type="file"
                       accept=".pdf,.txt,.md,application/pdf,text/plain"
@@ -454,29 +488,43 @@ export default function CreateProjectWizard() {
                     />
                     {abstractFile ? (
                       <>
-                        <FileText className="w-8 h-8 text-brand-600 mb-2" />
-                        <p className="text-xs font-bold text-slate-900 break-all">{abstractFile.name}</p>
-                        <p className="text-[11px] text-slate-500 mt-1">
-                          {(abstractFile.size / 1024).toFixed(1)} KB · Click to change
+                        <div className="w-11 h-11 rounded-2xl bg-[#ECF4EE] text-[#4F855A] flex items-center justify-center mb-2">
+                          <FileText className="w-5 h-5" />
+                        </div>
+                        <p className="text-xs font-bold text-[#242321] break-all">{abstractFile.name}</p>
+                        <p className="text-[11px] text-[#5A9366] mt-1">
+                          {(abstractFile.size / 1024).toFixed(1)} KB · Ready to analyze
                         </p>
                       </>
                     ) : (
                       <>
-                        <Upload className="w-8 h-8 text-slate-400 mb-2" />
-                        <p className="text-xs font-semibold text-slate-700">Drop PDF or TXT file here</p>
-                        <p className="text-[11px] text-slate-400 mt-1">Up to 10 MB · Merged with text input</p>
+                        <div className="w-11 h-11 rounded-2xl bg-[#FDECE4] text-[#F27645] flex items-center justify-center mb-2">
+                          <Upload className="w-5 h-5" />
+                        </div>
+                        <p className="text-xs font-bold text-[#242321]">Drop PDF or TXT here</p>
+                        <p className="text-[11px] text-[#89817B] mt-1">or click to browse · max 10 MB</p>
                       </>
                     )}
                   </label>
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+              {working && (
+                <div className="rounded-2xl bg-[#FDECE4] border border-[#FAD5C5] p-4 flex items-center gap-3">
+                  <Loader2 className="w-5 h-5 animate-spin text-[#F27645] shrink-0" />
+                  <div className="text-xs">
+                    <p className="font-bold text-[#242321]">AI Engine is analyzing your project abstract…</p>
+                    <p className="text-[#89817B]">Extracting objectives, requirements, modules, risks, and generating sprint schedules.</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E9DCD5]">
                 <button type="submit" disabled={working} className="btn-primary px-6 py-2.5">
                   {working ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      Analyzing Abstract & Generating Sprints...
+                      Generating Sprints...
                     </>
                   ) : (
                     <>
@@ -489,58 +537,59 @@ export default function CreateProjectWizard() {
             </form>
           )}
 
-          {/* STEP 2: AI Analysis + Editable Sprint Plan */}
+          {/* STEP 2: AI Analysis & Editable Sprint Plan */}
           {step === 2 && project && (
             <div className="space-y-6">
-              {/* Structured AI Analysis Panel */}
-              <div className="card p-5 space-y-4">
+              <div className="card p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-brand-600" />
+                  <h3 className="text-base font-bold font-display text-[#242321] flex items-center gap-2">
+                    <span className="w-7 h-7 rounded-full bg-[#FDECE4] text-[#F27645] flex items-center justify-center">
+                      <Sparkles className="w-4 h-4" />
+                    </span>
                     AI Abstract Analysis
                   </h3>
-                  <Badge value="ACTIVE" label={project.ai_provider_used || 'AI Engine'} />
+                  <StatusBadge status="ACTIVE" label={project.ai_provider_used || 'AI Engine'} />
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/70">
-                    <p className="font-bold text-slate-800 mb-1.5">Objectives</p>
-                    <ul className="list-disc pl-4 space-y-1 text-slate-600">
+                  <div className="p-4 rounded-2xl bg-[#F6EFE9]/80 border border-[#E9DCD5]">
+                    <p className="font-bold text-[#242321] mb-2">Objectives</p>
+                    <ul className="list-disc pl-4 space-y-1 text-[#55514D]">
                       {(analysis.objectives || []).map((o, i) => <li key={i}>{o}</li>)}
                     </ul>
                   </div>
-                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/70">
-                    <p className="font-bold text-slate-800 mb-1.5">Functional Requirements</p>
-                    <ul className="list-disc pl-4 space-y-1 text-slate-600">
+                  <div className="p-4 rounded-2xl bg-[#F6EFE9]/80 border border-[#E9DCD5]">
+                    <p className="font-bold text-[#242321] mb-2">Functional Requirements</p>
+                    <ul className="list-disc pl-4 space-y-1 text-[#55514D]">
                       {(analysis.functional_requirements || []).map((r, i) => <li key={i}>{r}</li>)}
                     </ul>
                   </div>
-                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/70">
-                    <p className="font-bold text-slate-800 mb-1.5">Technical Requirements</p>
-                    <ul className="list-disc pl-4 space-y-1 text-slate-600">
+                  <div className="p-4 rounded-2xl bg-[#F6EFE9]/80 border border-[#E9DCD5]">
+                    <p className="font-bold text-[#242321] mb-2">Technical Requirements</p>
+                    <ul className="list-disc pl-4 space-y-1 text-[#55514D]">
                       {(analysis.technical_requirements || []).map((r, i) => <li key={i}>{r}</li>)}
                     </ul>
                   </div>
-                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/70">
-                    <p className="font-bold text-slate-800 mb-1.5">Major Modules</p>
+                  <div className="p-4 rounded-2xl bg-[#F6EFE9]/80 border border-[#E9DCD5]">
+                    <p className="font-bold text-[#242321] mb-2">Major Modules</p>
                     <div className="space-y-1.5">
                       {(analysis.major_modules || []).map((m, i) => (
                         <div key={i} className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-slate-700">{m.name}</span>
+                          <span className="font-medium text-[#242321]">{m.name}</span>
                           <Badge value={m.complexity || 'MEDIUM'} />
                         </div>
                       ))}
                     </div>
                   </div>
-                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/70">
-                    <p className="font-bold text-slate-800 mb-1.5">Dependencies & Phases</p>
-                    <ul className="list-disc pl-4 space-y-1 text-slate-600">
+                  <div className="p-4 rounded-2xl bg-[#F6EFE9]/80 border border-[#E9DCD5]">
+                    <p className="font-bold text-[#242321] mb-2">Dependencies & Phases</p>
+                    <ul className="list-disc pl-4 space-y-1 text-[#55514D]">
                       {(analysis.dependencies || []).map((d, i) => <li key={i}>{d}</li>)}
                     </ul>
                   </div>
-                  <div className="p-3.5 rounded-lg bg-amber-50/70 border border-amber-200/70">
-                    <p className="font-bold text-amber-900 mb-1.5">Potential Risks</p>
-                    <ul className="space-y-1.5 text-amber-900/90">
+                  <div className="p-4 rounded-2xl bg-[#FBF3E1] border border-[#F0DCB0]">
+                    <p className="font-bold text-[#845E14] mb-2">Potential Risks</p>
+                    <ul className="space-y-1.5 text-[#6E4F12]">
                       {(analysis.potential_risks || []).map((rk, i) => (
                         <li key={i}>
                           <span className="font-semibold">[{rk.severity}]</span> {rk.risk}
@@ -551,13 +600,14 @@ export default function CreateProjectWizard() {
                 </div>
               </div>
 
-              {/* Editable Sprints */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">Editable Sprint Plan</h3>
-                  <p className="text-xs text-slate-500">Modify sprint objectives, task estimates, priorities, skills, or acceptance criteria before running allocation.</p>
+                  <h3 className="text-base font-bold font-display text-[#242321]">Editable Sprint Plan</h3>
+                  <p className="text-xs text-[#89817B]">
+                    Refine sprint goals, hours, priorities, skills, or criteria before running workload allocation.
+                  </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button type="button" className="btn-secondary text-xs" onClick={addSprint}>
                     <Plus className="w-3.5 h-3.5" /> Add Sprint
                   </button>
@@ -566,7 +616,7 @@ export default function CreateProjectWizard() {
                   </button>
                   <button type="button" className="btn-primary text-xs" onClick={handleRunAllocation} disabled={working}>
                     {working ? <Loader2 className="w-4 h-4 animate-spin" /> : <Users className="w-4 h-4" />}
-                    Run Intelligent Allocation
+                    Run Allocation
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -575,7 +625,7 @@ export default function CreateProjectWizard() {
               <div className="space-y-5">
                 {editableSprints.map((sp, sIdx) => (
                   <div key={sp.id || sIdx} className="card p-5 space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pb-3 border-b border-slate-100">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pb-4 border-b border-[#E9DCD5]">
                       <div className="md:col-span-4">
                         <label className="label">Sprint {sIdx + 1} Name</label>
                         <input
@@ -614,7 +664,7 @@ export default function CreateProjectWizard() {
 
                     <div className="space-y-3">
                       {sp.tasks.map((tk, tIdx) => (
-                        <div key={tk.id || tIdx} className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
+                        <div key={tk.id || tIdx} className="p-4 rounded-2xl bg-[#F6EFE9]/80 border border-[#E9DCD5] space-y-3">
                           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
                             <div className="md:col-span-2">
                               <label className="label">Code</label>
@@ -675,7 +725,7 @@ export default function CreateProjectWizard() {
                               />
                             </div>
                             <div className="md:col-span-3">
-                              <label className="label">Required Skills (comma-sep)</label>
+                              <label className="label">Required Skills</label>
                               <input
                                 className="input text-xs"
                                 value={(tk.required_skills || []).join(', ')}
@@ -701,7 +751,7 @@ export default function CreateProjectWizard() {
                               <button
                                 type="button"
                                 onClick={() => removeTask(sIdx, tIdx)}
-                                className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                className="p-2 rounded-full text-[#89817B] hover:text-[#C45D4D] hover:bg-[#FAEBE8] transition-colors"
                                 title="Remove task"
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -714,7 +764,7 @@ export default function CreateProjectWizard() {
                       <button
                         type="button"
                         onClick={() => addTask(sIdx)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:text-brand-700"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F27645] hover:text-[#E96335]"
                       >
                         <Plus className="w-3.5 h-3.5" /> Add Task to Sprint {sIdx + 1}
                       </button>
@@ -725,22 +775,21 @@ export default function CreateProjectWizard() {
             </div>
           )}
 
-          {/* STEP 3: Workload-Aware Allocation, Explanations & Approval */}
+          {/* STEP 3: Employee Allocation, Explanations & Review/Launch */}
           {step === 3 && project && (
             <div className="space-y-6">
-              {/* Deterministic Validation Status */}
               {validation && (
                 validation.valid ? (
                   <Alert variant="success" title="Deterministic Validation Passed">
                     All assignments satisfy hard capacity limits, team membership rules, and acyclic dependency checks.
                     {validation.warnings?.length > 0 && (
-                      <ul className="list-disc pl-4 mt-1.5 space-y-0.5 text-amber-800">
+                      <ul className="list-disc pl-4 mt-1.5 space-y-0.5 text-[#845E14]">
                         {validation.warnings.map((w, i) => <li key={i}>{w.message}</li>)}
                       </ul>
                     )}
                   </Alert>
                 ) : (
-                  <Alert variant="error" title="Validation Errors — Must Resolve Before Approval">
+                  <Alert variant="error" title="Validation Errors — Resolve Before Launch">
                     <ul className="list-disc pl-4 space-y-0.5">
                       {validation.errors.map((e, i) => <li key={i}>{e.message}</li>)}
                     </ul>
@@ -748,35 +797,38 @@ export default function CreateProjectWizard() {
                 )
               )}
 
-              {/* Team Capacity Bar Summary */}
-              <div className="card p-5">
+              <div className="card p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">Team Workload Distribution (Existing + This Project)</h3>
-                    <p className="text-xs text-slate-500">Backend strictly prevents exceeding any employee&apos;s max capacity hours.</p>
+                    <h3 className="text-[15px] font-bold font-display text-[#242321]">
+                      Team Workload Distribution
+                    </h3>
+                    <p className="text-xs text-[#89817B]">
+                      Existing workload + this project (strict capacity enforcement)
+                    </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button className="btn-secondary text-xs" onClick={() => setStep(2)}>
-                      <ArrowLeft className="w-3.5 h-3.5" /> Back to Plan
+                      <ArrowLeft className="w-3.5 h-3.5" /> Edit Plan
                     </button>
                     <button className="btn-secondary text-xs" onClick={handleRunAllocation} disabled={working}>
-                      <Sparkles className="w-3.5 h-3.5" /> Re-Run Auto Allocation
+                      <Sparkles className="w-3.5 h-3.5" /> Re-Run Allocation
                     </button>
                     <button
                       className="btn-primary text-xs"
                       disabled={working || (validation && !validation.valid)}
                       onClick={() => setApproveConfirmOpen(true)}
                     >
-                      <ShieldCheck className="w-4 h-4" /> Approve & Launch Project
+                      <ShieldCheck className="w-4 h-4" /> Confirm & Launch
                     </button>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   {(validation?.memberLoads || []).map((ml) => (
-                    <div key={ml.id} className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                      <p className="text-xs font-bold text-slate-900 mb-1.5">{ml.full_name}</p>
+                    <div key={ml.id} className="p-3.5 rounded-2xl bg-[#F6EFE9] border border-[#E9DCD5]">
+                      <p className="text-xs font-bold text-[#242321] mb-1.5">{ml.full_name}</p>
                       <WorkloadBar current={ml.projected_workload} max={ml.max_capacity_hours} />
-                      <p className="text-[10px] text-slate-500 mt-1">
+                      <p className="text-[10px] text-[#89817B] mt-1">
                         Prior: {ml.existing_workload}h · Remaining: {ml.remaining_capacity}h
                       </p>
                     </div>
@@ -784,7 +836,6 @@ export default function CreateProjectWizard() {
                 </div>
               </div>
 
-              {/* Task Allocation Cards with Full Explanations */}
               <div className="space-y-3">
                 {allTasks.map((task) => {
                   const exp = task.explanation;
@@ -793,16 +844,19 @@ export default function CreateProjectWizard() {
                       <div className="flex flex-wrap items-start justify-between gap-4">
                         <div className="space-y-1 min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-xs font-bold text-brand-700">{task.task_code}</span>
-                            <Badge value={task.priority} />
+                            <span className="font-mono text-xs font-bold text-[#E96335]">{task.task_code}</span>
+                            <PriorityBadge priority={task.priority} />
                             <Badge value={task.complexity} />
-                            <span className="text-xs font-semibold text-slate-600">{task.estimated_hours}h est.</span>
+                            <span className="text-xs font-semibold text-[#55514D]">{task.estimated_hours}h est.</span>
                           </div>
-                          <h4 className="text-sm font-bold text-slate-900">{task.title}</h4>
+                          <h4 className="text-sm font-bold font-display text-[#242321]">{task.title}</h4>
                           {task.required_skills?.length > 0 && (
-                            <div className="flex flex-wrap gap-1">
+                            <div className="flex flex-wrap gap-1 pt-0.5">
                               {task.required_skills.map((sk) => (
-                                <span key={sk} className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded font-medium">
+                                <span
+                                  key={sk}
+                                  className="text-[10px] px-2 py-0.5 bg-[#F3EAE4] border border-[#E9DCD5] text-[#55514D] rounded-full font-medium"
+                                >
                                   Req: {sk}
                                 </span>
                               ))}
@@ -829,29 +883,29 @@ export default function CreateProjectWizard() {
                       </div>
 
                       {exp && (
-                        <div className="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5 text-xs space-y-2">
+                        <div className="rounded-2xl bg-[#F6EFE9]/80 border border-[#E9DCD5] p-4 text-xs space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="font-semibold text-slate-800">{exp.selection_reason}</p>
+                            <p className="font-semibold text-[#242321]">{exp.selection_reason}</p>
                             {task.assignee_id && (
-                              <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-800 font-bold text-[11px] tabular-nums">
+                              <span className="px-2.5 py-0.5 rounded-full bg-[#FDECE4] text-[#E96335] font-bold text-[11px] tabular-nums">
                                 Score: {exp.match_score}/100
                               </span>
                             )}
                           </div>
-                          <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-slate-600">
+                          <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-[#55514D]">
                             <span>Skill Match: <b>{exp.skill_score}/45</b></span>
                             <span>Experience: <b>{exp.experience_score}/20</b></span>
                             <span>Workload: <b>{exp.workload_before}h → {exp.workload_after}h</b></span>
                             <span>Remaining Cap: <b>{exp.remaining_capacity}h</b></span>
                           </div>
                           {exp.alternatives?.length > 0 && (
-                            <p className="text-[11px] text-slate-500">
-                              <span className="font-semibold text-slate-700">Why others weren&apos;t preferred:</span>{' '}
+                            <p className="text-[11px] text-[#89817B]">
+                              <span className="font-semibold text-[#55514D]">Alternatives not preferred:</span>{' '}
                               {exp.alternatives.map((a) => `${a.full_name} (${a.reason})`).join(' · ')}
                             </p>
                           )}
                           {exp.warnings?.length > 0 && (
-                            <div className="flex items-center gap-1.5 text-[11px] text-amber-700 font-medium">
+                            <div className="flex items-center gap-1.5 text-[11px] text-[#A97B1E] font-medium">
                               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                               <span>{exp.warnings.join(' ')}</span>
                             </div>
@@ -867,11 +921,11 @@ export default function CreateProjectWizard() {
         </div>
       )}
 
-      <ConfirmDialog
+      <ConfirmationDialog
         open={approveConfirmOpen}
         title="Approve & Launch Sprint Plan?"
-        message={`This will activate "${project?.name}", set Sprint 1 to ACTIVE, notify all assigned employees, and begin real-time progress tracking across Team Leader and Company Head dashboards.`}
-        confirmLabel="Approve & Launch"
+        message={`This will activate "${project?.name}", set Sprint 1 to ACTIVE, notify all assigned employees, and begin real-time progress tracking.`}
+        confirmLabel="Confirm & Launch"
         loading={working}
         onConfirm={handleApprove}
         onCancel={() => setApproveConfirmOpen(false)}

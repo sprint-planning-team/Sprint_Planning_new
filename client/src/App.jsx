@@ -13,7 +13,7 @@ function ProtectedRoute({ allowedRoles, children }) {
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <div className="min-h-screen flex items-center justify-center bg-[#F1E7E1]">
         <Spinner label="Verifying session..." />
       </div>
     );
@@ -29,7 +29,7 @@ function HomeRedirect() {
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <div className="min-h-screen flex items-center justify-center bg-[#F1E7E1]">
         <Spinner label="Loading SprintIQ..." />
       </div>
     );

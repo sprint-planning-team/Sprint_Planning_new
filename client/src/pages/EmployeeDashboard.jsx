@@ -2,17 +2,27 @@ import { useEffect, useState, useCallback } from 'react';
 import {
   FolderKanban,
   CheckCircle2,
-  Clock,
   AlertTriangle,
   Send,
   Loader2,
   History,
   Zap,
   Calendar,
+  Gauge,
 } from 'lucide-react';
 import Layout from '../components/Layout';
-import { StatCard, Badge, ProgressBar, WorkloadBar, Spinner, Alert, EmptyState } from '../components/ui';
+import {
+  KPIStatCard,
+  StatusBadge,
+  ProgressBar,
+  WorkloadBar,
+  LoadingSkeleton,
+  Alert,
+  EmptyState,
+} from '../components/ui';
+import TaskList from '../components/TaskList';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { useSync } from '../context/SyncContext';
 
 function todayIso() {
@@ -20,6 +30,7 @@ function todayIso() {
 }
 
 export default function EmployeeDashboard({ section = 'workspace' }) {
+  const { user } = useAuth();
   const { subscribe, pushToast } = useSync();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -71,11 +82,12 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
     });
   }, [subscribe, fetchWorkspace]);
 
-  const handleSelectTask = (taskId) => {
-    const t = data?.tasks?.find((item) => String(item.id) === String(taskId));
+  const handleSelectTask = (taskOrId) => {
+    const id = typeof taskOrId === 'object' ? taskOrId.id : taskOrId;
+    const t = data?.tasks?.find((item) => String(item.id) === String(id));
     setUpdateForm((prev) => ({
       ...prev,
-      taskId: String(taskId),
+      taskId: String(id),
       completionPct: t ? t.completion_pct : 0,
       status: t ? (t.status === 'NOT_STARTED' ? 'IN_PROGRESS' : t.status) : 'IN_PROGRESS',
     }));
@@ -119,150 +131,145 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
     }
   };
 
+  const firstName = (user?.full_name || 'there').split(' ')[0];
+  const completionPct =
+    data?.stats?.totalTasks > 0
+      ? Math.round((data.stats.completedTasks / data.stats.totalTasks) * 100)
+      : 0;
+
   return (
     <Layout
-      title={section === 'history' ? 'Daily Progress History' : 'My Workspace'}
-      subtitle="Track assigned sprints and submit daily updates synced live to leadership dashboards"
+      title={section === 'history' ? 'Time & History' : `Welcome back, ${firstName}`}
+      subtitle={
+        section === 'history'
+          ? 'Immutable record of every daily progress entry and logged hours'
+          : 'Your assigned sprints, deadlines, and daily progress updates synced live'
+      }
     >
       {error && (
-        <div className="mb-4">
+        <div className="mb-5">
           <Alert variant="error" onClose={() => setError('')}>{error}</Alert>
         </div>
       )}
 
       {loading ? (
-        <Spinner label="Loading your assigned tasks..." />
+        <LoadingSkeleton rows={4} />
       ) : !data ? (
         <Alert variant="error">Could not load employee workspace.</Alert>
       ) : (
         <div className="space-y-6">
           {section === 'workspace' && (
             <>
-              {/* KPI Row */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <StatCard
-                  label="My Active Projects"
+              {/* 4 KPI Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <KPIStatCard
+                  label="Assigned Projects"
                   value={data.stats.activeProjects}
                   subtitle={`${data.projects.length} total assigned`}
                   icon={FolderKanban}
-                  accent="indigo"
+                  accent="lavender"
                 />
-                <StatCard
-                  label="Completed Tasks"
-                  value={`${data.stats.completedTasks} / ${data.stats.totalTasks}`}
+                <KPIStatCard
+                  label="Tasks Completed"
+                  value={`${data.stats.completedTasks}/${data.stats.totalTasks}`}
                   subtitle={`${data.stats.inProgressTasks} in progress`}
                   icon={CheckCircle2}
-                  accent="emerald"
+                  accent="success"
+                  trend={`${completionPct}% done`}
+                  trendTone="positive"
                 />
-                <StatCard
+                <KPIStatCard
                   label="Blocked / Delayed"
-                  value={`${data.stats.blockedTasks} / ${data.stats.delayedTasks}`}
-                  subtitle="Flag blockers in daily update"
+                  value={`${data.stats.blockedTasks}/${data.stats.delayedTasks}`}
+                  subtitle="Flag blockers in daily updates"
                   icon={AlertTriangle}
-                  accent="red"
+                  accent="danger"
+                  trend={data.stats.blockedTasks > 0 ? 'Action needed' : 'Clear'}
+                  trendTone={data.stats.blockedTasks > 0 ? 'negative' : 'positive'}
                 />
-                <div className="card p-5 flex flex-col justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">My Workload Capacity</p>
-                  <div className="mt-2">
-                    <WorkloadBar current={data.stats.currentWorkload} max={data.stats.maxCapacityHours} />
+                <div className="card-interactive p-5 flex flex-col justify-between gap-3">
+                  <div className="w-10 h-10 rounded-full bg-[#FDECE4] text-[#F27645] ring-4 ring-[#F27645]/10 flex items-center justify-center">
+                    <Gauge className="w-[18px] h-[18px]" />
                   </div>
-                  <p className="mt-1.5 text-xs text-slate-500">{data.stats.remainingCapacity}h remaining capacity</p>
+                  <div>
+                    <p className="text-[12px] font-medium text-[#89817B] mb-1.5">My Workload Capacity</p>
+                    <WorkloadBar current={data.stats.currentWorkload} max={data.stats.maxCapacityHours} />
+                    <p className="mt-1.5 text-[11px] text-[#89817B]">
+                      {data.stats.remainingCapacity}h available
+                    </p>
+                  </div>
                 </div>
               </div>
 
-              {/* Current Sprint Banner */}
+              {/* Current Sprint Dark Contrast Banner */}
               {data.currentSprint && (
-                <div className="card p-5 bg-gradient-to-r from-brand-50/80 to-white border-brand-200/70">
-                  <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700">
-                          <Zap className="w-3.5 h-3.5" /> CURRENT SPRINT
+                <div className="rounded-[22px] bg-[#111111] text-white p-6 border border-[#262422] relative overflow-hidden">
+                  <div className="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-[#F27645]/15 blur-3xl pointer-events-none" />
+                  <div className="relative flex flex-wrap items-center justify-between gap-5">
+                    <div className="min-w-0 max-w-2xl">
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#F27645] text-white text-[10px] font-bold uppercase tracking-wider">
+                          <Zap className="w-3 h-3 fill-current" /> Current Sprint
                         </span>
-                        <span className="text-xs font-mono font-semibold text-slate-500">
+                        <span className="text-xs font-mono text-[#B5AEA8]">
                           {data.currentSprint.project_code} · Sprint {data.currentSprint.sprint_number}
                         </span>
-                        <Badge value={data.currentSprint.status} />
+                        <StatusBadge status={data.currentSprint.status} />
                       </div>
-                      <h2 className="text-base font-bold text-slate-900">{data.currentSprint.name}</h2>
-                      <p className="text-xs text-slate-600 mt-0.5">{data.currentSprint.objective}</p>
+                      <h2 className="text-lg font-bold font-display text-white">
+                        {data.currentSprint.name}
+                      </h2>
+                      <p className="text-xs text-[#B5AEA8] mt-1">{data.currentSprint.objective}</p>
                     </div>
-                    <div className="w-56">
-                      <p className="text-[11px] text-slate-500 flex items-center gap-1 mb-1">
-                        <Calendar className="w-3.5 h-3.5" />
+                    <div className="w-full sm:w-60 shrink-0">
+                      <p className="text-[11px] text-[#B5AEA8] flex items-center gap-1.5 mb-2">
+                        <Calendar className="w-3.5 h-3.5 text-[#F27645]" />
                         {data.currentSprint.start_date} → {data.currentSprint.end_date}
                       </p>
-                      <ProgressBar value={data.currentSprint.completion_pct} showLabel />
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex-1 h-2 bg-white/15 rounded-full overflow-hidden">
+                          <div
+                            className="h-2 bg-[#F27645] rounded-full transition-all duration-500"
+                            style={{ width: `${Math.min(100, data.currentSprint.completion_pct || 0)}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-bold tabular-nums text-white">
+                          {Math.round(data.currentSprint.completion_pct || 0)}%
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* Main 2-Column Workspace: Tasks + Daily Update Form */}
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Assigned Tasks List */}
-                <div className="lg:col-span-2 space-y-4">
-                  <h3 className="text-sm font-bold text-slate-900">My Assigned Tasks ({data.tasks.length})</h3>
-                  {data.tasks.length === 0 ? (
-                    <div className="card">
-                      <EmptyState
-                        icon={CheckCircle2}
-                        title="No tasks assigned yet"
-                        description="Once your Team Leader approves a sprint plan assigning tasks to you, they will appear here."
-                      />
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {data.tasks.map((t) => {
-                        const selected = String(updateForm.taskId) === String(t.id);
-                        return (
-                          <div
-                            key={t.id}
-                            onClick={() => handleSelectTask(t.id)}
-                            className={`card p-4 cursor-pointer transition-all ${
-                              selected ? 'ring-2 ring-brand-500 border-brand-400' : 'hover:border-slate-300'
-                            }`}
-                          >
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <div className="space-y-1 min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-mono text-xs font-bold text-brand-700">{t.project_code} · {t.task_code}</span>
-                                  <Badge value={t.priority} />
-                                  <Badge value={t.status} />
-                                  {t.is_delayed && <Badge value="DELAYED" label="Past Due" />}
-                                </div>
-                                <h4 className="text-sm font-bold text-slate-900">{t.title}</h4>
-                                <p className="text-xs text-slate-600">{t.description}</p>
-                              </div>
-                              <div className="text-right text-[11px] text-slate-500 shrink-0 space-y-0.5">
-                                <p className="font-semibold text-slate-700">Due: {t.due_date || t.sprint_end}</p>
-                                <p className="flex items-center justify-end gap-1">
-                                  <Clock className="w-3 h-3" /> {t.actual_hours}h / {t.estimated_hours}h
-                                </p>
-                              </div>
-                            </div>
-                            <div className="mt-3">
-                              <ProgressBar value={t.completion_pct} showLabel />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+              {/* Main 2-Column Workspace: Task List + Daily Update Form */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-7 space-y-5">
+                  <TaskList
+                    tasks={data.tasks}
+                    title="Today's Tasks"
+                    subtitle="Select any task below to prefill your daily progress update"
+                    selectedTaskId={updateForm.taskId}
+                    onSelectTask={handleSelectTask}
+                    maxHeight="max-h-[420px]"
+                  />
 
-                  {/* Active Projects Mini Cards */}
                   {data.projects.length > 0 && (
-                    <div className="pt-2 space-y-3">
-                      <h3 className="text-sm font-bold text-slate-900">My Active Projects</h3>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-3">
+                      <h3 className="text-[15px] font-bold font-display text-[#242321]">
+                        Assigned Projects
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {data.projects.map((p) => (
-                          <div key={p.id} className="card p-4 space-y-2">
-                            <div className="flex items-center justify-between">
-                              <span className="font-mono text-[11px] font-bold text-slate-500">{p.code}</span>
-                              <Badge value={p.status} />
+                          <div key={p.id} className="card-interactive p-5 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F3EAE4] text-[#55514D] border border-[#E9DCD5]">
+                                {p.code}
+                              </span>
+                              <StatusBadge status={p.status} />
                             </div>
-                            <p className="text-sm font-bold text-slate-900">{p.name}</p>
-                            <p className="text-[11px] text-slate-500">
+                            <p className="text-sm font-bold font-display text-[#242321]">{p.name}</p>
+                            <p className="text-[11px] text-[#89817B]">
                               {p.completed_tasks}/{p.my_tasks} of my tasks done · Due {p.deadline}
                             </p>
                             <ProgressBar value={p.completion_pct} showLabel />
@@ -273,12 +280,14 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
                   )}
                 </div>
 
-                {/* Daily Progress Update Submission Form */}
-                <div className="lg:col-span-1">
-                  <div className="card p-5 sticky top-24">
-                    <h3 className="text-sm font-bold text-slate-900 mb-1">Submit Daily Progress Update</h3>
-                    <p className="text-xs text-slate-500 mb-4">
-                      Each submission is preserved in immutable history and syncs sprint &amp; project metrics instantly.
+                {/* Sticky Daily Progress Form */}
+                <div className="lg:col-span-5">
+                  <div className="card p-6 lg:sticky lg:top-[88px]">
+                    <h3 className="text-[15px] font-bold font-display text-[#242321]">
+                      Daily Progress Update
+                    </h3>
+                    <p className="text-xs text-[#89817B] mt-0.5 mb-5">
+                      Each entry appends to immutable history and syncs sprint progress live.
                     </p>
 
                     <form onSubmit={handleSubmitUpdate} className="space-y-3.5">
@@ -301,7 +310,7 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
 
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="label">Update Date *</label>
+                          <label className="label">Date *</label>
                           <input
                             type="date"
                             className="input text-xs"
@@ -327,7 +336,7 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
 
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="label">Task Status *</label>
+                          <label className="label">Status *</label>
                           <select
                             className="input text-xs"
                             value={updateForm.status}
@@ -347,7 +356,7 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
                           </select>
                         </div>
                         <div>
-                          <label className="label">Completion % ({updateForm.completionPct}%)</label>
+                          <label className="label">Completion %</label>
                           <input
                             type="number"
                             min="0"
@@ -376,23 +385,23 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
                         <label className="label">Remaining Work</label>
                         <input
                           className="input text-xs"
-                          placeholder="Next steps still pending"
+                          placeholder="Next steps pending"
                           value={updateForm.remainingWork}
                           onChange={(e) => setUpdateForm({ ...updateForm, remainingWork: e.target.value })}
                         />
                       </div>
 
                       <div>
-                        <label className="label">Blockers / Challenges</label>
+                        <label className="label">Blockers / Impediments</label>
                         <input
                           className="input text-xs"
-                          placeholder="Any impediments needing lead help"
+                          placeholder="Anything slowing progress"
                           value={updateForm.blockers}
                           onChange={(e) => setUpdateForm({ ...updateForm, blockers: e.target.value })}
                         />
                       </div>
 
-                      <button type="submit" disabled={submitting || !data.tasks.length} className="btn-primary w-full py-2.5">
+                      <button type="submit" disabled={submitting || !data.tasks.length} className="btn-primary w-full py-2.5 mt-1">
                         {submitting ? (
                           <>
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -414,45 +423,57 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
 
           {/* Immutable Progress History Table */}
           <div className="card overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
-              <History className="w-4 h-4 text-brand-600" />
+            <div className="px-5 py-4 border-b border-[#E9DCD5] flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-full bg-[#FDECE4] text-[#F27645] flex items-center justify-center shrink-0">
+                <History className="w-4 h-4" />
+              </div>
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Daily Progress History (Immutable Log)</h3>
-                <p className="text-xs text-slate-500">Every submitted update is permanently recorded without overwriting prior entries.</p>
+                <h3 className="text-[15px] font-bold font-display text-[#242321]">
+                  Daily Progress History
+                </h3>
+                <p className="text-xs text-[#89817B]">
+                  Immutable log of every submitted entry
+                </p>
               </div>
             </div>
             {data.history.length === 0 ? (
-              <p className="text-xs text-slate-400 text-center py-10">No updates logged yet.</p>
+              <EmptyState
+                icon={History}
+                title="No updates logged yet"
+                description="Submit your first daily progress update from My Workspace."
+              />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
-                  <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+                  <thead className="table-head">
                     <tr>
-                      <th className="px-4 py-2.5 font-semibold">Date</th>
-                      <th className="px-4 py-2.5 font-semibold">Task</th>
-                      <th className="px-4 py-2.5 font-semibold">Work Completed</th>
-                      <th className="px-3 py-2.5 font-semibold">Blockers</th>
-                      <th className="px-3 py-2.5 font-semibold">Hours</th>
-                      <th className="px-3 py-2.5 font-semibold">Status</th>
-                      <th className="px-4 py-2.5 font-semibold text-right">Progress</th>
+                      <th className="px-5 py-3">Date</th>
+                      <th className="px-4 py-3">Task</th>
+                      <th className="px-4 py-3">Work Completed</th>
+                      <th className="px-3 py-3">Blockers</th>
+                      <th className="px-3 py-3">Hours</th>
+                      <th className="px-3 py-3">Status</th>
+                      <th className="px-5 py-3 text-right">Progress</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[#EFE4DC]">
                     {data.history.map((h) => (
-                      <tr key={h.id} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3 whitespace-nowrap font-mono text-slate-700">{h.update_date}</td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <span className="font-mono font-bold text-brand-700">{h.task_code}</span>
-                          <p className="text-[10px] text-slate-500">{h.project_code}</p>
+                      <tr key={h.id} className="hover:bg-[#F6EFE9]/60 transition-colors">
+                        <td className="px-5 py-3.5 whitespace-nowrap font-mono text-[#55514D]">{h.update_date}</td>
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <span className="font-mono font-bold text-[#E96335]">{h.task_code}</span>
+                          <p className="text-[10px] text-[#89817B]">{h.project_code}</p>
                         </td>
-                        <td className="px-4 py-3 max-w-md">
-                          <p className="text-slate-800">{h.work_completed}</p>
-                          {h.remaining_work && <p className="text-[11px] text-slate-500 mt-0.5">Remaining: {h.remaining_work}</p>}
+                        <td className="px-4 py-3.5 max-w-md">
+                          <p className="text-[#242321]">{h.work_completed}</p>
+                          {h.remaining_work && (
+                            <p className="text-[11px] text-[#89817B] mt-0.5">Remaining: {h.remaining_work}</p>
+                          )}
                         </td>
-                        <td className="px-3 py-3 text-red-600 max-w-[180px]">{h.blockers || '—'}</td>
-                        <td className="px-3 py-3 tabular-nums font-medium">{h.hours_spent}h</td>
-                        <td className="px-3 py-3"><Badge value={h.status} /></td>
-                        <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900">{h.completion_pct}%</td>
+                        <td className="px-3 py-3.5 text-[#C45D4D] max-w-[180px]">{h.blockers || '—'}</td>
+                        <td className="px-3 py-3.5 tabular-nums font-semibold text-[#242321]">{h.hours_spent}h</td>
+                        <td className="px-3 py-3.5"><StatusBadge status={h.status} /></td>
+                        <td className="px-5 py-3.5 text-right font-bold tabular-nums text-[#242321]">{h.completion_pct}%</td>
                       </tr>
                     ))}
                   </tbody>

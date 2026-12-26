@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Edit3, Plus, Trash2, Save, Loader2 } from 'lucide-react';
 import Layout from '../components/Layout';
-import { Avatar, Badge, WorkloadBar, Spinner, Alert, Modal } from '../components/ui';
+import { Avatar, Badge, WorkloadBar, LoadingSkeleton, Alert, Modal } from '../components/ui';
 import { api } from '../api/client';
 import { useSync } from '../context/SyncContext';
 
@@ -10,7 +10,7 @@ export default function TeamMembersPage() {
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [editing, setEditing] = useState(null); // { teamId, member }
+  const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const loadTeams = useCallback(async () => {
@@ -66,44 +66,59 @@ export default function TeamMembersPage() {
 
   return (
     <Layout
-      title="Team Members & Capacity"
-      subtitle="Configure verified skills, experience levels, and maximum working hours used by the allocation engine"
+      title="Team Management"
+      subtitle="Configure verified skills, experience levels, and maximum sprint capacity used by allocation"
     >
       {error && (
-        <div className="mb-4">
+        <div className="mb-5">
           <Alert variant="error" onClose={() => setError('')}>{error}</Alert>
         </div>
       )}
 
       {loading ? (
-        <Spinner label="Loading team rosters..." />
+        <LoadingSkeleton type="table" rows={5} />
       ) : (
         <div className="space-y-6">
           {teams.map((team) => (
             <div key={team.id} className="card overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-100">
-                <h2 className="text-base font-bold text-slate-900">{team.name}</h2>
-                <p className="text-xs text-slate-500">{team.description || team.department}</p>
+              <div className="px-6 py-4 border-b border-[#E9DCD5] flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold font-display text-[#242321]">{team.name}</h2>
+                  <p className="text-xs text-[#89817B]">{team.description || team.department}</p>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-[#F3EAE4] text-[11px] font-bold text-[#242321] border border-[#E9DCD5]">
+                  {team.members.length} members
+                </span>
               </div>
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-[#EFE4DC]">
                 {team.members.map((m) => (
-                  <div key={m.id} className="p-5 flex flex-wrap items-center justify-between gap-4 hover:bg-slate-50/60">
+                  <div
+                    key={m.id}
+                    className="p-5 flex flex-wrap items-center justify-between gap-4 hover:bg-[#F6EFE9]/60 transition-colors"
+                  >
                     <div className="flex items-center gap-3 min-w-[240px]">
                       <Avatar name={m.full_name} color={m.avatar_color} size="w-10 h-10 text-sm" />
                       <div>
                         <div className="flex items-center gap-2">
-                          <p className="text-sm font-bold text-slate-900">{m.full_name}</p>
+                          <p className="text-sm font-bold text-[#242321]">{m.full_name}</p>
                           <Badge value={m.experience_level} />
                         </div>
-                        <p className="text-xs text-slate-500">{m.employee_id} · {m.title} · {m.years_experience} yrs exp</p>
+                        <p className="text-xs text-[#89817B]">
+                          {m.employee_id} · {m.title} · {m.years_experience}y exp
+                        </p>
                       </div>
                     </div>
 
                     <div className="flex-1 min-w-[220px]">
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-1.5">Technical Skills</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#89817B] mb-1.5">
+                        Technical Skills
+                      </p>
                       <div className="flex flex-wrap gap-1.5">
                         {m.skills.map((sk) => (
-                          <span key={sk.skill_name} className="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 text-[11px] font-medium">
+                          <span
+                            key={sk.skill_name}
+                            className="px-2.5 py-0.5 rounded-full bg-[#FDECE4] text-[#D15B2E] border border-[#FAD5C5] text-[11px] font-medium"
+                          >
                             {sk.skill_name} · L{sk.proficiency}
                           </span>
                         ))}
@@ -111,9 +126,11 @@ export default function TeamMembersPage() {
                     </div>
 
                     <div className="w-44">
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-1">Active Workload</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#89817B] mb-1">
+                        Active Workload
+                      </p>
                       <WorkloadBar current={m.current_workload} max={m.max_capacity_hours} />
-                      <p className="text-[10px] text-slate-500 mt-0.5">{m.remaining_capacity}h available</p>
+                      <p className="text-[10px] text-[#89817B] mt-0.5">{m.remaining_capacity}h available</p>
                     </div>
 
                     <button className="btn-secondary text-xs py-1.5" onClick={() => openEditor(team.id, m)}>
@@ -130,8 +147,8 @@ export default function TeamMembersPage() {
       <Modal
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
-        title={`Edit Member Profile — ${editing?.full_name}`}
-        subtitle="Changes immediately take effect in deterministic task allocation."
+        title={`Edit Member — ${editing?.full_name}`}
+        subtitle="Changes immediately apply to deterministic task allocation."
       >
         {editing && (
           <form onSubmit={handleSave} className="space-y-4">
@@ -191,7 +208,7 @@ export default function TeamMembersPage() {
 
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="label mb-0">Skills & Proficiency (1-5)</label>
+                <label className="label mb-0">Skills & Proficiency (1–5)</label>
                 <button
                   type="button"
                   onClick={() =>
@@ -200,7 +217,7 @@ export default function TeamMembersPage() {
                       skills: [...editing.skills, { skill_name: '', proficiency: 3, years_used: 1 }],
                     })
                   }
-                  className="text-xs font-semibold text-brand-600 hover:text-brand-700 inline-flex items-center gap-1"
+                  className="text-xs font-semibold text-[#F27645] hover:text-[#E96335] inline-flex items-center gap-1"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add Skill
                 </button>
@@ -220,7 +237,7 @@ export default function TeamMembersPage() {
                       }}
                     />
                     <select
-                      className="input w-24"
+                      className="input w-28"
                       value={sk.proficiency}
                       onChange={(e) => {
                         const next = [...editing.skills];
@@ -234,7 +251,7 @@ export default function TeamMembersPage() {
                     </select>
                     <button
                       type="button"
-                      className="p-2 text-slate-400 hover:text-red-600"
+                      className="p-2 rounded-full text-[#89817B] hover:text-[#C45D4D] hover:bg-[#FAEBE8]"
                       onClick={() =>
                         setEditing({
                           ...editing,
@@ -249,7 +266,7 @@ export default function TeamMembersPage() {
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <div className="flex justify-end gap-2 pt-4 border-t border-[#E9DCD5]">
               <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>
                 Cancel
               </button>

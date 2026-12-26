@@ -2,30 +2,82 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --color-sidebar: #111111;
+  --color-bg: #F1E7E1;
+  --color-surface: #FCF8F4;
+  --color-accent: #F27645;
+  --color-accent-hover: #E96335;
+  --color-heading: #242321;
+  --color-body: #55514D;
+  --color-secondary: #89817B;
+  --color-muted: #AAA19A;
+  --color-border: #E9DCD5;
+  --color-border-strong: #DCCDC5;
+  --color-success: #78AD83;
+  --color-warning: #E6B95F;
+  --color-danger: #D97868;
+  --color-info: #78A6D5;
+  --color-lavender: #B58DD1;
+}
+
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
   body {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    @apply bg-slate-50 text-slate-900;
+    background-color: var(--color-bg);
+    color: var(--color-body);
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Manrope', 'Inter', system-ui, sans-serif;
+    color: var(--color-heading);
+    letter-spacing: -0.015em;
+  }
+  /* Warm minimalist scrollbar */
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #DCCDC5;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #C7B4AA;
   }
 }
 
 @layer components {
   .card {
-    @apply bg-white border border-slate-200/80 rounded-xl shadow-sm;
+    @apply bg-[#FCF8F4] border border-[#E9DCD5] rounded-[20px] shadow-card transition-all duration-200;
+  }
+  .card-interactive {
+    @apply card hover:border-[#DCCDC5] hover:shadow-card-hover;
   }
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 active:bg-brand-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#F27645] text-white text-sm font-semibold hover:bg-[#E96335] active:scale-[0.98] transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 shadow-pill;
   }
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-[#FCF8F4] border border-[#DCCDC5] text-[#242321] text-sm font-medium hover:bg-[#F6EFE9] hover:border-[#CBB8AD] transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
   }
   .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-[#D97868] text-white text-sm font-semibold hover:bg-[#C96454] transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full text-[#55514D] text-xs font-medium hover:bg-[#E9DCD5]/60 hover:text-[#242321] transition-colors;
   }
   .input {
-    @apply w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-shadow;
+    @apply w-full rounded-xl border border-[#E9DCD5] bg-white/80 px-3.5 py-2 text-sm text-[#242321] placeholder:text-[#AAA19A] focus:outline-none focus:ring-2 focus:ring-[#F27645]/20 focus:border-[#F27645] focus:bg-white transition-all;
   }
   .label {
-    @apply block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1.5;
+    @apply block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#89817B] mb-1.5;
+  }
+  .table-head {
+    @apply bg-[#F6EFE9]/80 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#89817B] border-y border-[#E9DCD5];
   }
 }

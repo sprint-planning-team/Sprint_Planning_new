@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Zap, Lock, Mail, Loader2, ShieldCheck, Sparkles, BarChart3, Users, User, Briefcase } from 'lucide-react';
+import {
+  Zap,
+  Lock,
+  Mail,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+  BarChart3,
+  Users,
+  User,
+  Briefcase,
+} from 'lucide-react';
 import { useAuth, roleHomePath } from '../context/AuthContext';
 import { api } from '../api/client';
 import { Alert } from '../components/ui';
@@ -9,7 +20,7 @@ export default function LoginPage() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
 
-  const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
+  const [mode, setMode] = useState('signin');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
 
@@ -31,9 +42,7 @@ export default function LoginPage() {
     api
       .get('/api/auth/teams')
       .then((res) => setTeams(Array.isArray(res?.teams) ? res.teams : []))
-      .catch(() => {
-        // Non-blocking: team selection is optional
-      });
+      .catch(() => {});
   }, [mode, teams.length]);
 
   const switchMode = (nextMode) => {
@@ -50,7 +59,6 @@ export default function LoginPage() {
     }
     setSubmitting(true);
     try {
-      // Role is determined strictly by the authenticated user's database record.
       const user = await login(identifier.trim(), password);
       navigate(roleHomePath(user.role), { replace: true });
     } catch (err) {
@@ -99,42 +107,42 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-white">
-      {/* Left Brand Panel */}
-      <div className="hidden lg:flex flex-col justify-between bg-slate-900 text-white p-12 relative overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(79,70,229,0.35),transparent_55%),radial-gradient(circle_at_80%_80%,rgba(16,185,129,0.2),transparent_50%)]" />
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-[#F1E7E1]">
+      {/* Left Obsidian Brand Panel */}
+      <div className="hidden lg:flex flex-col justify-between bg-[#111111] text-white p-12 relative overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_22%_18%,rgba(242,118,69,0.28),transparent_52%),radial-gradient(circle_at_85%_82%,rgba(181,141,209,0.16),transparent_50%)]" />
         <div className="relative flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-brand-600 flex items-center justify-center shadow-lg">
-            <Zap className="w-5 h-5" />
+          <div className="w-10 h-10 rounded-xl bg-[#F27645] flex items-center justify-center shadow-pill">
+            <Zap className="w-5 h-5 fill-current" />
           </div>
           <div>
-            <p className="text-lg font-bold tracking-tight">SprintIQ</p>
-            <p className="text-xs text-slate-400">Enterprise AI Sprint Planning Platform</p>
+            <p className="text-lg font-extrabold font-display tracking-tight">SprintIQ</p>
+            <p className="text-[11px] text-[#89817B] uppercase tracking-wider">Enterprise AI Sprint Platform</p>
           </div>
         </div>
 
         <div className="relative space-y-6 max-w-md">
-          <h1 className="text-3xl font-extrabold leading-tight tracking-tight">
-            Intelligent sprint planning &amp; real-time execution control.
+          <h1 className="text-[36px] font-extrabold font-display leading-[1.12] tracking-tight text-white">
+            Warm clarity for <span className="text-[#F27645]">high-velocity</span> engineering teams.
           </h1>
-          <p className="text-sm text-slate-300 leading-relaxed">
-            Transform project abstracts into structured sprint roadmaps, allocate work fairly using verified employee skills and capacity, and synchronize daily progress live across every role.
+          <p className="text-sm text-[#B5AEA8] leading-relaxed">
+            Turn project abstracts into editable sprint roadmaps, allocate work fairly with verified employee capacity, and sync live progress across every role.
           </p>
-          <div className="space-y-3 pt-2">
+          <div className="space-y-3.5 pt-2">
             {[
-              { icon: Sparkles, title: 'AI Abstract-to-Sprint Engine', desc: 'Parses PDF/TXT abstracts into editable sprints, deliverables, and acceptance criteria.' },
-              { icon: Users, title: 'Deterministic Capacity Allocation', desc: 'Workload-aware scoring prevents over-allocation with transparent explanations.' },
-              { icon: BarChart3, title: 'Live Multi-Role Dashboards', desc: 'Instant WebSocket sync from daily employee updates to executive KPIs.' },
+              { icon: Sparkles, title: 'AI Sprint Planning Studio', desc: 'Parses PDF/TXT abstracts into sprints, tasks, risks, and acceptance criteria.' },
+              { icon: Users, title: 'Workload-Aware Allocation', desc: 'Deterministic capacity checks prevent over-allocation with clear explanations.' },
+              { icon: BarChart3, title: 'Real-Time Executive Visibility', desc: 'Live WebSocket updates from daily employee logs straight to dashboards.' },
             ].map((item) => {
               const Icon = item.icon;
               return (
                 <div key={item.title} className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0 mt-0.5">
-                    <Icon className="w-4 h-4 text-brand-200" />
+                  <div className="w-9 h-9 rounded-xl bg-white/[0.07] border border-white/10 flex items-center justify-center shrink-0 mt-0.5">
+                    <Icon className="w-4 h-4 text-[#F27645]" />
                   </div>
                   <div>
                     <p className="text-sm font-semibold text-white">{item.title}</p>
-                    <p className="text-xs text-slate-400">{item.desc}</p>
+                    <p className="text-xs text-[#89817B]">{item.desc}</p>
                   </div>
                 </div>
               );
@@ -142,34 +150,34 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div className="relative flex items-center gap-2 text-xs text-slate-400">
-          <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          <span>Role-based permissions enforced server-side from database records</span>
+        <div className="relative flex items-center gap-2 text-xs text-[#89817B]">
+          <ShieldCheck className="w-4 h-4 text-[#78AD83]" />
+          <span>Role-based permissions enforced server-side from Neon PostgreSQL</span>
         </div>
       </div>
 
-      {/* Right Auth Form */}
-      <div className="flex items-center justify-center p-6 sm:p-12 bg-slate-50">
+      {/* Right Warm Minimalist Auth Card */}
+      <div className="flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-md space-y-6">
-          <div className="flex items-center gap-2.5 lg:hidden justify-center mb-2">
-            <div className="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center text-white">
-              <Zap className="w-5 h-5" />
+          <div className="flex items-center gap-2.5 lg:hidden justify-center">
+            <div className="w-9 h-9 rounded-xl bg-[#F27645] flex items-center justify-center text-white shadow-pill">
+              <Zap className="w-5 h-5 fill-current" />
             </div>
-            <span className="text-lg font-bold text-slate-900">SprintIQ</span>
+            <span className="text-lg font-extrabold font-display text-[#242321]">SprintIQ</span>
           </div>
 
-          <div className="card p-8 shadow-sm">
-            {/* Sign In / Sign Up Tabs */}
-            <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 mb-6" role="tablist" aria-label="Authentication mode">
+          <div className="card p-8 shadow-card-hover">
+            {/* Sign In / Sign Up Switcher */}
+            <div className="grid grid-cols-2 p-1 rounded-full bg-[#F3EAE4] border border-[#E9DCD5] mb-6" role="tablist">
               <button
                 type="button"
                 role="tab"
                 aria-selected={mode === 'signin'}
                 onClick={() => switchMode('signin')}
-                className={`py-2 text-sm font-semibold rounded-lg transition-all ${
+                className={`py-2 text-xs font-bold rounded-full transition-all ${
                   mode === 'signin'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
+                    ? 'bg-[#111111] text-white shadow-sm'
+                    : 'text-[#89817B] hover:text-[#242321]'
                 }`}
               >
                 Sign In
@@ -179,10 +187,10 @@ export default function LoginPage() {
                 role="tab"
                 aria-selected={mode === 'signup'}
                 onClick={() => switchMode('signup')}
-                className={`py-2 text-sm font-semibold rounded-lg transition-all ${
+                className={`py-2 text-xs font-bold rounded-full transition-all ${
                   mode === 'signup'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
+                    ? 'bg-[#111111] text-white shadow-sm'
+                    : 'text-[#89817B] hover:text-[#242321]'
                 }`}
               >
                 Sign Up
@@ -190,21 +198,19 @@ export default function LoginPage() {
             </div>
 
             <div className="mb-5">
-              <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-                {mode === 'signin' ? 'Sign in to SprintIQ' : 'Create your account'}
+              <h2 className="text-2xl font-extrabold font-display text-[#242321] tracking-tight">
+                {mode === 'signin' ? 'Welcome back' : 'Create your account'}
               </h2>
-              <p className="text-sm text-slate-500 mt-1">
+              <p className="text-xs text-[#89817B] mt-1">
                 {mode === 'signin'
-                  ? 'Enter your work email or employee ID to access your dashboard.'
+                  ? 'Enter your work email or employee ID to open your dashboard.'
                   : 'Register a new employee account to join SprintIQ.'}
               </p>
             </div>
 
             {error && (
               <div className="mb-4">
-                <Alert variant="error" onClose={() => setError('')}>
-                  {error}
-                </Alert>
+                <Alert variant="error" onClose={() => setError('')}>{error}</Alert>
               </div>
             )}
 
@@ -215,7 +221,7 @@ export default function LoginPage() {
                     Email or Employee ID
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Mail className="w-4 h-4 text-[#AAA19A] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       id="identifier"
                       type="text"
@@ -234,7 +240,7 @@ export default function LoginPage() {
                     Password
                   </label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Lock className="w-4 h-4 text-[#AAA19A] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       id="password"
                       type="password"
@@ -248,7 +254,7 @@ export default function LoginPage() {
                   </div>
                 </div>
 
-                <button type="submit" disabled={submitting} className="btn-primary w-full py-2.5 mt-2">
+                <button type="submit" disabled={submitting} className="btn-primary w-full py-3 mt-2">
                   {submitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -259,12 +265,12 @@ export default function LoginPage() {
                   )}
                 </button>
 
-                <p className="text-center text-xs text-slate-500 pt-1">
+                <p className="text-center text-xs text-[#89817B] pt-1">
                   Don&apos;t have an account?{' '}
                   <button
                     type="button"
                     onClick={() => switchMode('signup')}
-                    className="font-semibold text-brand-600 hover:text-brand-700"
+                    className="font-semibold text-[#F27645] hover:text-[#E96335]"
                   >
                     Create one
                   </button>
@@ -273,11 +279,9 @@ export default function LoginPage() {
             ) : (
               <form onSubmit={handleSignUp} className="space-y-3.5">
                 <div>
-                  <label htmlFor="fullName" className="label">
-                    Full Name
-                  </label>
+                  <label htmlFor="fullName" className="label">Full Name</label>
                   <div className="relative">
-                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <User className="w-4 h-4 text-[#AAA19A] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       id="fullName"
                       type="text"
@@ -292,11 +296,9 @@ export default function LoginPage() {
                 </div>
 
                 <div>
-                  <label htmlFor="signupEmail" className="label">
-                    Work Email
-                  </label>
+                  <label htmlFor="signupEmail" className="label">Work Email</label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Mail className="w-4 h-4 text-[#AAA19A] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       id="signupEmail"
                       type="email"
@@ -312,11 +314,9 @@ export default function LoginPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="signupPassword" className="label">
-                      Password
-                    </label>
+                    <label htmlFor="signupPassword" className="label">Password</label>
                     <div className="relative">
-                      <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Lock className="w-4 h-4 text-[#AAA19A] absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         id="signupPassword"
                         type="password"
@@ -330,16 +330,14 @@ export default function LoginPage() {
                     </div>
                   </div>
                   <div>
-                    <label htmlFor="confirmPassword" className="label">
-                      Confirm Password
-                    </label>
+                    <label htmlFor="confirmPassword" className="label">Confirm Password</label>
                     <div className="relative">
-                      <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Lock className="w-4 h-4 text-[#AAA19A] absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         id="confirmPassword"
                         type="password"
                         className="input pl-10"
-                        placeholder="Repeat password"
+                        placeholder="Repeat"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         autoComplete="new-password"
@@ -352,10 +350,10 @@ export default function LoginPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="title" className="label">
-                      Job Title <span className="text-slate-400 font-normal">(optional)</span>
+                      Job Title <span className="normal-case font-normal text-[#AAA19A]">(optional)</span>
                     </label>
                     <div className="relative">
-                      <Briefcase className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Briefcase className="w-4 h-4 text-[#AAA19A] absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         id="title"
                         type="text"
@@ -367,9 +365,7 @@ export default function LoginPage() {
                     </div>
                   </div>
                   <div>
-                    <label htmlFor="experienceLevel" className="label">
-                      Experience Level
-                    </label>
+                    <label htmlFor="experienceLevel" className="label">Experience</label>
                     <select
                       id="experienceLevel"
                       className="input"
@@ -387,7 +383,7 @@ export default function LoginPage() {
                 {teams.length > 0 && (
                   <div>
                     <label htmlFor="teamId" className="label">
-                      Join Team <span className="text-slate-400 font-normal">(optional)</span>
+                      Join Team <span className="normal-case font-normal text-[#AAA19A]">(optional)</span>
                     </label>
                     <select
                       id="teamId"
@@ -405,7 +401,7 @@ export default function LoginPage() {
                   </div>
                 )}
 
-                <button type="submit" disabled={submitting} className="btn-primary w-full py-2.5 mt-2">
+                <button type="submit" disabled={submitting} className="btn-primary w-full py-3 mt-1">
                   {submitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -416,12 +412,12 @@ export default function LoginPage() {
                   )}
                 </button>
 
-                <p className="text-center text-xs text-slate-500 pt-1">
+                <p className="text-center text-xs text-[#89817B] pt-1">
                   Already have an account?{' '}
                   <button
                     type="button"
                     onClick={() => switchMode('signin')}
-                    className="font-semibold text-brand-600 hover:text-brand-700"
+                    className="font-semibold text-[#F27645] hover:text-[#E96335]"
                   >
                     Sign in
                   </button>
@@ -429,12 +425,12 @@ export default function LoginPage() {
               </form>
             )}
 
-            <div className="mt-6 pt-5 border-t border-slate-100 flex items-center gap-2 text-[11px] text-slate-500">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+            <div className="mt-6 pt-5 border-t border-[#E9DCD5] flex items-center gap-2 text-[11px] text-[#89817B]">
+              <ShieldCheck className="w-4 h-4 text-[#78AD83] shrink-0" />
               <span>
                 {mode === 'signin'
-                  ? 'Your workspace (Company Head, Team Leader, or Employee) is assigned automatically from your authenticated database profile.'
-                  : 'New accounts are created as Employee accounts with default capacity (80 hrs/sprint). Contact an admin to request elevated roles.'}
+                  ? 'Your workspace role is resolved strictly from your authenticated database profile.'
+                  : 'Self-registered accounts start as Employee (80h/sprint default capacity).'}
               </span>
             </div>
           </div>
