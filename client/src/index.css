@@ -81,3 +81,103 @@
     @apply bg-[#F6EFE9]/80 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#89817B] border-y border-[#E9DCD5];
   }
 }
+
+/* Cinematic looping hologram hero animations */
+@keyframes heroKenBurns {
+  0% {
+    transform: scale(1.02) translate3d(0%, 0%, 0);
+  }
+  33% {
+    transform: scale(1.09) translate3d(-1.5%, -0.8%, 0);
+  }
+  66% {
+    transform: scale(1.11) translate3d(1.4%, -1.2%, 0);
+  }
+  100% {
+    transform: scale(1.02) translate3d(0%, 0%, 0);
+  }
+}
+
+@keyframes holoScan {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.65;
+  }
+  85% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateY(220%);
+    opacity: 0;
+  }
+}
+
+@keyframes holoPulse {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes holoFloat {
+  0% {
+    transform: translateY(18px) scale(0.8);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.85;
+  }
+  80% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateY(-110px) scale(1.15);
+    opacity: 0;
+  }
+}
+
+@keyframes reelProgress {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.animate-hero-kenburns {
+  animation: heroKenBurns 20s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-holo-scan {
+  animation: holoScan 5.5s linear infinite;
+}
+
+.animate-holo-pulse {
+  animation: holoPulse 4s ease-in-out infinite;
+}
+
+.animate-holo-float {
+  animation: holoFloat 4.8s ease-in infinite;
+}
+
+.animate-reel-progress {
+  animation: reelProgress 3.6s linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-hero-kenburns,
+  .animate-holo-scan,
+  .animate-holo-pulse,
+  .animate-holo-float {
+    animation: none;
+  }
+}

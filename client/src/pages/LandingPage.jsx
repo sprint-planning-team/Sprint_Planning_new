@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Zap,
@@ -15,10 +15,11 @@ import {
   LayoutDashboard,
   CheckSquare,
   Cpu,
-  Clock,
   ChevronRight,
   Menu,
   X,
+  Play,
+  Pause,
 } from 'lucide-react';
 import { useAuth, roleHomePath } from '../context/AuthContext';
 
@@ -127,11 +128,177 @@ const ROLE_TABS = [
   },
 ];
 
-const HERO_SPRINTS = [
-  { name: 'Sprint 1 · Foundation & Auth', pct: 100, bar: 'bg-[#78AD83]', tag: 'Completed' },
-  { name: 'Sprint 2 · Core APIs & Workflows', pct: 68, bar: 'bg-[#F27645]', tag: 'Active' },
-  { name: 'Sprint 3 · QA, Hardening & Launch', pct: 24, bar: 'bg-[#78A6D5]', tag: 'Planned' },
+const REEL_SCENES = [
+  {
+    code: '01 / 04',
+    title: 'Analyzing Project Abstract',
+    detail: 'Extracting objectives, modules, risks & exact tech stack with AI',
+    badge: 'AI Intake',
+  },
+  {
+    code: '02 / 04',
+    title: 'Building Balanced Sprints',
+    detail: 'Structuring 4 domain-specific sprints across the full deadline',
+    badge: 'Roadmap',
+  },
+  {
+    code: '03 / 04',
+    title: 'Optimizing Team Capacity',
+    detail: 'Matching skills & workload fairness — 0 engineers over-allocated',
+    badge: 'Allocation',
+  },
+  {
+    code: '04 / 04',
+    title: 'Live Hologram Telemetry',
+    detail: 'Daily progress updates synced instantaneously over WebSockets',
+    badge: 'Real-Time',
+  },
 ];
+
+const HOLO_PARTICLES = [
+  { left: '34%', bottom: '20%', delay: '0s', size: 'w-1.5 h-1.5', color: 'bg-[#F27645]' },
+  { left: '44%', bottom: '18%', delay: '1.1s', size: 'w-1 h-1', color: 'bg-[#F6A786]' },
+  { left: '50%', bottom: '22%', delay: '0.5s', size: 'w-1.5 h-1.5', color: 'bg-[#78AD83]' },
+  { left: '56%', bottom: '19%', delay: '2.2s', size: 'w-1 h-1', color: 'bg-[#78A6D5]' },
+  { left: '63%', bottom: '21%', delay: '1.7s', size: 'w-1.5 h-1.5', color: 'bg-[#B58DD1]' },
+  { left: '47%', bottom: '24%', delay: '2.9s', size: 'w-1 h-1', color: 'bg-[#F27645]' },
+  { left: '60%', bottom: '23%', delay: '3.4s', size: 'w-1 h-1', color: 'bg-[#F6A786]' },
+];
+
+function HologramVideoShowcase() {
+  const [playing, setPlaying] = useState(true);
+  const [sceneIdx, setSceneIdx] = useState(0);
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setInterval(() => {
+      setSceneIdx((prev) => (prev + 1) % REEL_SCENES.length);
+    }, 3600);
+    return () => clearInterval(timer);
+  }, [playing]);
+
+  const scene = REEL_SCENES[sceneIdx];
+  const pauseStyle = { animationPlayState: playing ? 'running' : 'paused' };
+
+  return (
+    <div className="rounded-[28px] bg-[#111111] border border-[#2A2826] p-2.5 sm:p-3 shadow-2xl">
+      <div className="relative aspect-[16/10] w-full rounded-[20px] overflow-hidden bg-[#111111]">
+        {/* Animated cinematic Ken Burns layer */}
+        <img
+          src="/hero-ai-hologram.jpg"
+          alt="Engineers collaborating with a glowing 3D AI hologram projecting agile sprint data"
+          className="absolute inset-0 w-full h-full object-cover object-center animate-hero-kenburns select-none"
+          style={pauseStyle}
+        />
+
+        {/* Ambient hologram glow pulsing over center projection */}
+        <div
+          className="pointer-events-none absolute left-[28%] top-[22%] w-[44%] h-[50%] rounded-full bg-[radial-gradient(circle,rgba(242,118,69,0.38)_0%,rgba(120,173,131,0.12)_45%,transparent_72%)] mix-blend-screen animate-holo-pulse"
+          style={pauseStyle}
+        />
+
+        {/* Subtle hologram scanline sweep */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div
+            className="w-full h-24 bg-[linear-gradient(to_bottom,transparent,rgba(242,118,69,0.14),rgba(255,220,200,0.08),transparent)] animate-holo-scan"
+            style={pauseStyle}
+          />
+        </div>
+
+        {/* Floating ambient light particles rising from the glass emitters */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          {HOLO_PARTICLES.map((p, i) => (
+            <span
+              key={i}
+              className={`absolute rounded-full ${p.size} ${p.color} blur-[0.5px] animate-holo-float`}
+              style={{
+                left: p.left,
+                bottom: p.bottom,
+                animationDelay: p.delay,
+                ...pauseStyle,
+              }}
+            />
+          ))}
+        </div>
+
+        {/* Soft cinema vignette for crisp HUD legibility */}
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(17,17,17,0.55)_0%,transparent_28%,transparent_60%,rgba(17,17,17,0.88)_100%)]" />
+
+        {/* Top HUD Bar */}
+        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#111111]/70 backdrop-blur-md border border-white/15 text-[10px] font-semibold text-white">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                playing ? 'bg-[#F27645] animate-pulse' : 'bg-[#89817B]'
+              }`}
+            />
+            <span>{playing ? 'LIVE REEL · AI HOLOGRAM' : 'PAUSED'}</span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#111111]/70 backdrop-blur-md border border-white/15 text-[10px] font-semibold text-[#FCF8F4]">
+              <Cpu className="w-3 h-3 text-[#F27645]" />
+              groq:openai/gpt-oss-120b
+            </span>
+            <button
+              type="button"
+              onClick={() => setPlaying((p) => !p)}
+              className="w-7 h-7 rounded-full bg-[#111111]/75 backdrop-blur-md border border-white/20 text-white flex items-center justify-center hover:bg-[#F27645] hover:border-[#F27645] transition-colors"
+              aria-label={playing ? 'Pause hologram animation' : 'Play hologram animation'}
+              title={playing ? 'Pause animation' : 'Play animation'}
+            >
+              {playing ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3 ml-0.5" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom Animated Reel Overlay */}
+        <div className="absolute bottom-3 left-3 right-3 rounded-2xl bg-[#111111]/75 backdrop-blur-md border border-white/15 p-3.5 overflow-hidden">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 mb-0.5">
+                <span className="text-[10px] font-mono font-bold text-[#F6A786]">
+                  {scene.code}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-[#F27645]/20 text-[#F6A786] text-[9px] font-bold uppercase tracking-wider">
+                  {scene.badge}
+                </span>
+              </div>
+              <p className="text-xs sm:text-[13px] font-bold font-display text-white truncate">
+                {scene.title}
+              </p>
+              <p className="text-[11px] text-[#C7BFB9] truncate">{scene.detail}</p>
+            </div>
+
+            {/* Scene selector dots */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {REEL_SCENES.map((s, idx) => (
+                <button
+                  key={s.code}
+                  type="button"
+                  onClick={() => setSceneIdx(idx)}
+                  aria-label={`Show scene ${idx + 1}: ${s.title}`}
+                  className={`h-1.5 rounded-full transition-all ${
+                    idx === sceneIdx ? 'w-5 bg-[#F27645]' : 'w-1.5 bg-white/30 hover:bg-white/60'
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Looping progress scrubber */}
+          <div className="mt-2.5 h-[2px] w-full rounded-full bg-white/15 overflow-hidden">
+            <div
+              key={`${sceneIdx}-${playing}`}
+              className={`h-full rounded-full bg-[#F27645] ${playing ? 'animate-reel-progress' : ''}`}
+              style={!playing ? { width: '50%' } : undefined}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function LandingPage() {
   const { user, loading } = useAuth();
@@ -306,81 +473,9 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* Right Obsidian Mini-Studio Preview */}
+            {/* Right Animated AI Hologram Showcase */}
             <div className="lg:col-span-6">
-              <div className="rounded-[28px] bg-[#111111] border border-[#262422] p-5 sm:p-6 shadow-2xl relative overflow-hidden">
-                <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_90%_10%,rgba(242,118,69,0.22),transparent_48%),radial-gradient(circle_at_10%_95%,rgba(181,141,209,0.14),transparent_45%)]" />
-
-                <div className="relative space-y-5">
-                  {/* Top bar */}
-                  <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/10">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#D97868]" />
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#E6B95F]" />
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#78AD83]" />
-                      <span className="ml-2 text-xs font-semibold text-[#D8D1CC]">
-                        AI Planning Studio
-                      </span>
-                    </div>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-[10px] font-semibold text-[#FCF8F4]">
-                      <Cpu className="w-3 h-3 text-[#F27645]" />
-                      groq:openai/gpt-oss-120b
-                    </span>
-                  </div>
-
-                  {/* Sprint bars */}
-                  <div className="space-y-3">
-                    {HERO_SPRINTS.map((sp) => (
-                      <div
-                        key={sp.name}
-                        className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-3.5"
-                      >
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <p className="text-xs font-semibold text-white truncate">{sp.name}</p>
-                          <span className="text-[10px] font-bold text-[#B5AEA8] shrink-0">
-                            {sp.tag} · {sp.pct}%
-                          </span>
-                        </div>
-                        <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${sp.bar}`}
-                            style={{ width: `${sp.pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Allocation preview */}
-                  <div className="grid grid-cols-3 gap-2.5">
-                    {[
-                      { name: 'Alex R.', role: 'Backend', load: '68%', color: 'text-[#9DD0A7]' },
-                      { name: 'Sophia P.', role: 'Frontend', load: '54%', color: 'text-[#9DD0A7]' },
-                      { name: 'Maya T.', role: 'QA / DevOps', load: '72%', color: 'text-[#F6A786]' },
-                    ].map((m) => (
-                      <div
-                        key={m.name}
-                        className="rounded-2xl bg-white/[0.04] border border-white/[0.07] p-3 text-center"
-                      >
-                        <p className="text-[11px] font-semibold text-white">{m.name}</p>
-                        <p className="text-[10px] text-[#89817B]">{m.role}</p>
-                        <p className={`text-sm font-extrabold font-display mt-1 ${m.color}`}>
-                          {m.load}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Live event pill */}
-                  <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#78AD83]/15 border border-[#78AD83]/25 text-[11px] text-[#BFE0C5]">
-                    <span className="inline-flex items-center gap-2 font-medium">
-                      <span className="w-2 h-2 rounded-full bg-[#78AD83] animate-pulse" />
-                      Alex updated SP2-T1 (75%) — Dashboards synced
-                    </span>
-                    <Clock className="w-3.5 h-3.5 opacity-80 shrink-0" />
-                  </div>
-                </div>
-              </div>
+              <HologramVideoShowcase />
             </div>
           </div>
         </section>
