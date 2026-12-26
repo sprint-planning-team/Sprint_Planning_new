@@ -292,7 +292,7 @@ export default function LandingPage() {
   const scene = REEL_SCENES[sceneIdx];
 
   return (
-    <div className="min-h-screen bg-[#F1E7E1] text-[#55514D] flex flex-col">
+    <div className="min-h-screen bg-[#040C12] text-cyan-50/80 flex flex-col">
       {/* Sticky Dark Glass Navbar blending with the Hologram Hero */}
       <header className="sticky top-0 z-30 bg-[#040C12]/85 backdrop-blur-md border-b border-cyan-300/15">
         <div className="max-w-[1240px] mx-auto px-5 sm:px-8 h-[72px] flex items-center justify-between gap-4">
@@ -546,57 +546,82 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Features Section */}
-        <section id="features" className="max-w-[1240px] mx-auto px-5 sm:px-8 py-16 lg:py-20">
-          <div className="max-w-2xl mb-12">
-            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#F27645] mb-2">
-              Core Platform
-            </p>
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#242321] tracking-tight">
-              Built for clear plans, fair workloads, and live execution.
-            </h2>
-            <p className="text-sm sm:text-[15px] text-[#89817B] mt-3 leading-relaxed">
-              Every step from abstract intake to daily employee progress runs in one connected workspace — backed by Neon PostgreSQL and transparent allocation math.
-            </p>
+        {/* Features Section with Matching 4-Module Cyan HUD Background */}
+        <section id="features" className="relative overflow-hidden border-t border-cyan-300/15">
+          <div className="pointer-events-none absolute inset-0">
+            <img
+              src="/bg-features-hud.jpg"
+              alt=""
+              aria-hidden="true"
+              className="w-full h-full object-cover object-center opacity-55"
+            />
+            <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(4,12,18,0.88)_0%,rgba(4,12,18,0.58)_45%,rgba(4,12,18,0.92)_100%)]" />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-            {FEATURES.map((feat) => {
-              const Icon = feat.icon;
-              return (
-                <div key={feat.title} className="card-interactive p-6 flex flex-col gap-4">
-                  <div className={`w-11 h-11 rounded-2xl flex items-center justify-center ${feat.accent}`}>
-                    <Icon className="w-5 h-5" />
+          <div className="relative z-10 max-w-[1240px] mx-auto px-5 sm:px-8 py-20 lg:py-24">
+            <div className="max-w-2xl mb-12">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-300 mb-2">
+                Core Platform
+              </p>
+              <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-white tracking-tight">
+                Built for clear plans, fair workloads, and live execution.
+              </h2>
+              <p className="text-sm sm:text-[15px] text-cyan-100/75 mt-3 leading-relaxed">
+                Every step from abstract intake to daily employee progress runs in one connected workspace — backed by Neon PostgreSQL and transparent allocation math.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+              {FEATURES.map((feat) => {
+                const Icon = feat.icon;
+                return (
+                  <div
+                    key={feat.title}
+                    className="rounded-[22px] bg-[#06131C]/72 backdrop-blur-md border border-cyan-300/20 hover:border-cyan-300/50 hover:bg-[#081A26]/80 p-6 flex flex-col gap-4 transition-all duration-200 shadow-[0_12px_30px_-12px_rgba(0,0,0,0.6)]"
+                  >
+                    <div className="w-11 h-11 rounded-2xl flex items-center justify-center bg-cyan-400/15 border border-cyan-300/25 text-cyan-200">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-[16px] font-bold font-display text-white">
+                        {feat.title}
+                      </h3>
+                      <p className="text-xs sm:text-[13px] text-cyan-100/75 mt-2 leading-relaxed">
+                        {feat.desc}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="text-[16px] font-bold font-display text-[#242321]">
-                      {feat.title}
-                    </h3>
-                    <p className="text-xs sm:text-[13px] text-[#55514D] mt-2 leading-relaxed">
-                      {feat.desc}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </section>
 
-        {/* How It Works */}
-        <section id="how-it-works" className="max-w-[1240px] mx-auto px-5 sm:px-8 py-12 lg:py-16">
-          <div className="card p-7 sm:p-10 lg:p-12">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+        {/* How It Works with Matching 3-Station Pipeline HUD Background */}
+        <section id="how-it-works" className="relative overflow-hidden border-t border-cyan-300/15">
+          <div className="pointer-events-none absolute inset-0">
+            <img
+              src="/bg-workflow-hud.jpg"
+              alt=""
+              aria-hidden="true"
+              className="w-full h-full object-cover object-center opacity-60"
+            />
+            <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(4,12,18,0.88)_0%,rgba(4,12,18,0.52)_50%,rgba(4,12,18,0.92)_100%)]" />
+          </div>
+
+          <div className="relative z-10 max-w-[1240px] mx-auto px-5 sm:px-8 py-20 lg:py-24">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#F27645] mb-2">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-amber-200 mb-2">
                   Workflow
                 </p>
-                <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#242321] tracking-tight">
+                <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-white tracking-tight">
                   From abstract to active sprint in 3 steps
                 </h2>
               </div>
               <Link
                 to={user ? dashboardPath : '/login?mode=signup'}
-                className="btn-secondary text-xs shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#06131C]/75 backdrop-blur-md border border-cyan-300/35 text-cyan-50 text-xs font-semibold hover:bg-cyan-400/15 hover:border-cyan-200/60 transition-all shrink-0"
               >
                 Try the Planning Studio
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -609,21 +634,21 @@ export default function LandingPage() {
                 return (
                   <div
                     key={step.number}
-                    className="rounded-2xl bg-[#F6EFE9]/80 border border-[#E9DCD5] p-6 space-y-4"
+                    className="rounded-[24px] bg-[#06131C]/72 backdrop-blur-md border border-cyan-300/20 hover:border-amber-200/45 p-7 space-y-4 transition-all duration-200 shadow-[0_12px_30px_-12px_rgba(0,0,0,0.65)]"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-10 h-10 rounded-xl bg-[#111111] text-white flex items-center justify-center">
-                        <Icon className="w-4 h-4 text-[#F27645]" />
+                      <div className="w-11 h-11 rounded-xl bg-cyan-400/15 border border-cyan-300/30 text-cyan-200 flex items-center justify-center">
+                        <Icon className="w-5 h-5" />
                       </div>
-                      <span className="text-xs font-extrabold font-display text-[#C7B4AA] tracking-wider">
+                      <span className="text-xs font-mono font-bold text-amber-200/90 tracking-wider">
                         STEP {step.number}
                       </span>
                     </div>
                     <div>
-                      <h3 className="text-[15px] font-bold font-display text-[#242321]">
+                      <h3 className="text-[16px] font-bold font-display text-white">
                         {step.title}
                       </h3>
-                      <p className="text-xs sm:text-[13px] text-[#55514D] mt-1.5 leading-relaxed">
+                      <p className="text-xs sm:text-[13px] text-cyan-100/75 mt-2 leading-relaxed">
                         {step.desc}
                       </p>
                     </div>
@@ -634,100 +659,112 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Interactive Role Showcase */}
-        <section id="roles" className="max-w-[1240px] mx-auto px-5 sm:px-8 py-16 lg:py-20">
-          <div className="text-center max-w-2xl mx-auto mb-10">
-            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#F27645] mb-2">
-              Tailored Workspaces
-            </p>
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#242321] tracking-tight">
-              One platform, built for every role
-            </h2>
-            <p className="text-sm text-[#89817B] mt-3">
-              Permissions are enforced server-side from your authenticated database profile so every team member sees exactly what they need.
-            </p>
+        {/* Interactive Role Showcase with Matching 3-Role Command Center HUD Background */}
+        <section id="roles" className="relative overflow-hidden border-t border-cyan-300/15">
+          <div className="pointer-events-none absolute inset-0">
+            <img
+              src="/bg-roles-hud.jpg"
+              alt=""
+              aria-hidden="true"
+              className="w-full h-full object-cover object-center opacity-55"
+            />
+            <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(4,12,18,0.88)_0%,rgba(4,12,18,0.58)_50%,rgba(4,12,18,0.92)_100%)]" />
           </div>
 
-          <div className="flex justify-center mb-8">
-            <div className="inline-flex flex-wrap justify-center p-1.5 rounded-full bg-[#FCF8F4] border border-[#E9DCD5] gap-1 shadow-card">
-              {ROLE_TABS.map((tab) => {
-                const Icon = tab.icon;
-                const active = tab.id === activeRoleId;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveRoleId(tab.id)}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all ${
-                      active
-                        ? 'bg-[#111111] text-white shadow-sm'
-                        : 'text-[#55514D] hover:text-[#242321] hover:bg-[#F6EFE9]'
-                    }`}
-                  >
-                    <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#F27645]' : ''}`} />
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="card p-7 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-7 space-y-5">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FDECE4] text-[#E96335] text-[11px] font-bold">
-                <activeRole.icon className="w-3.5 h-3.5" />
-                {activeRole.label} View
-              </div>
-              <h3 className="text-2xl font-extrabold font-display text-[#242321] leading-snug">
-                {activeRole.tagline}
-              </h3>
-              <ul className="space-y-3">
-                {activeRole.bullets.map((b) => (
-                  <li key={b} className="flex items-start gap-2.5 text-sm text-[#55514D]">
-                    <CheckCircle2 className="w-4 h-4 text-[#78AD83] shrink-0 mt-0.5" />
-                    <span>{b}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="pt-2">
-                <Link
-                  to={user ? dashboardPath : '/login'}
-                  className="btn-primary text-xs px-5 py-2.5"
-                >
-                  Open {activeRole.label} Workspace
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
+          <div className="relative z-10 max-w-[1240px] mx-auto px-5 sm:px-8 py-20 lg:py-24">
+            <div className="text-center max-w-2xl mx-auto mb-10">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-300 mb-2">
+                Tailored Workspaces
+              </p>
+              <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-white tracking-tight">
+                One platform, built for every role
+              </h2>
+              <p className="text-sm text-cyan-100/75 mt-3">
+                Permissions are enforced server-side from your authenticated database profile so every team member sees exactly what they need.
+              </p>
             </div>
 
-            <div className="lg:col-span-5">
-              <div className="rounded-3xl bg-[#111111] border border-[#262422] p-6 text-white space-y-5">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#89817B]">
-                    {activeRole.previewLabel}
-                  </p>
-                  <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#9DD0A7]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#78AD83]" />
-                    Live
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-3">
-                  {activeRole.metrics.map((m) => (
-                    <div
-                      key={m.label}
-                      className="rounded-2xl bg-white/[0.06] border border-white/[0.08] p-3.5 text-center"
+            <div className="flex justify-center mb-8">
+              <div className="inline-flex flex-wrap justify-center p-1.5 rounded-full bg-[#06131C]/80 backdrop-blur-md border border-cyan-300/25 gap-1">
+                {ROLE_TABS.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = tab.id === activeRoleId;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveRoleId(tab.id)}
+                      className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all ${
+                        active
+                          ? 'bg-[#F27645] text-white shadow-pill'
+                          : 'text-cyan-100/80 hover:text-white hover:bg-white/10'
+                      }`}
                     >
-                      <p className={`text-xl font-extrabold font-display ${m.tone}`}>{m.value}</p>
-                      <p className="text-[10px] text-[#89817B] mt-1">{m.label}</p>
-                    </div>
-                  ))}
+                      <Icon className="w-3.5 h-3.5" />
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-[26px] bg-[#06131C]/78 backdrop-blur-md border border-cyan-300/25 p-7 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center shadow-[0_20px_50px_-20px_rgba(0,0,0,0.75)]">
+              <div className="lg:col-span-7 space-y-5">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-400/15 border border-cyan-300/25 text-cyan-200 text-[11px] font-bold">
+                  <activeRole.icon className="w-3.5 h-3.5" />
+                  {activeRole.label} View
                 </div>
-                <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4 flex items-center justify-between gap-3 text-xs">
-                  <span className="text-[#B5AEA8]">Role enforcement</span>
-                  <span className="inline-flex items-center gap-1.5 text-[#FCF8F4] font-semibold">
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#78AD83]" />
-                    Verified via PostgreSQL
-                  </span>
+                <h3 className="text-2xl font-extrabold font-display text-white leading-snug">
+                  {activeRole.tagline}
+                </h3>
+                <ul className="space-y-3">
+                  {activeRole.bullets.map((b) => (
+                    <li key={b} className="flex items-start gap-2.5 text-sm text-cyan-50/85">
+                      <CheckCircle2 className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
+                      <span>{b}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="pt-2">
+                  <Link
+                    to={user ? dashboardPath : '/login'}
+                    className="btn-primary text-xs px-5 py-2.5"
+                  >
+                    Open {activeRole.label} Workspace
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5">
+                <div className="rounded-3xl bg-[#040C12]/85 border border-cyan-300/20 p-6 text-white space-y-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold uppercase tracking-wider text-cyan-200/70">
+                      {activeRole.previewLabel}
+                    </p>
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-cyan-300">
+                      <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse" />
+                      Live
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    {activeRole.metrics.map((m) => (
+                      <div
+                        key={m.label}
+                        className="rounded-2xl bg-cyan-400/[0.06] border border-cyan-300/15 p-3.5 text-center"
+                      >
+                        <p className={`text-xl font-extrabold font-display ${m.tone}`}>{m.value}</p>
+                        <p className="text-[10px] text-cyan-100/60 mt-1">{m.label}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="rounded-2xl bg-white/[0.04] border border-cyan-300/15 p-4 flex items-center justify-between gap-3 text-xs">
+                    <span className="text-cyan-100/70">Role enforcement</span>
+                    <span className="inline-flex items-center gap-1.5 text-cyan-50 font-semibold">
+                      <ShieldCheck className="w-3.5 h-3.5 text-cyan-300" />
+                      Verified via PostgreSQL
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -735,48 +772,52 @@ export default function LandingPage() {
         </section>
 
         {/* Architecture Strip */}
-        <section id="stack" className="max-w-[1240px] mx-auto px-5 sm:px-8 pb-16">
-          <div className="rounded-2xl bg-[#FCF8F4] border border-[#E9DCD5] px-6 py-5 flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-xs font-semibold text-[#89817B]">
-            <span className="text-[#242321] uppercase tracking-wider text-[10px]">Powered by</span>
-            <span>React + Vite + Tailwind</span>
-            <span>Node.js &amp; Express API</span>
-            <span>Neon PostgreSQL</span>
-            <span>WebSockets Real-Time</span>
-            <span>Groq / OpenAI / Gemini LLMs</span>
+        <section id="stack" className="border-t border-cyan-300/15 bg-[#040C12]">
+          <div className="max-w-[1240px] mx-auto px-5 sm:px-8 pt-14 pb-10">
+            <div className="rounded-2xl bg-[#06131C]/80 border border-cyan-300/20 px-6 py-5 flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-xs font-semibold text-cyan-100/75">
+              <span className="text-amber-200 uppercase tracking-wider text-[10px]">Powered by</span>
+              <span>React + Vite + Tailwind</span>
+              <span>Node.js &amp; Express API</span>
+              <span>Neon PostgreSQL</span>
+              <span>WebSockets Real-Time</span>
+              <span>Groq / OpenAI / Gemini LLMs</span>
+            </div>
           </div>
         </section>
 
         {/* Bottom Obsidian CTA */}
-        <section className="max-w-[1240px] mx-auto px-5 sm:px-8 pb-20">
-          <div className="rounded-[28px] bg-[#111111] border border-[#262422] px-7 py-12 sm:px-12 sm:py-16 text-center relative overflow-hidden">
-            <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_20%_20%,rgba(242,118,69,0.24),transparent_48%),radial-gradient(circle_at_85%_85%,rgba(181,141,209,0.18),transparent_48%)]" />
-            <div className="relative max-w-2xl mx-auto space-y-5">
-              <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-white tracking-tight">
-                Ready to turn ideas into shipped sprints?
-              </h2>
-              <p className="text-sm sm:text-[15px] text-[#B5AEA8] leading-relaxed">
-                Create an account to explore the AI Sprint Planning Studio, balance team workloads deterministically, and keep every stakeholder in sync.
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                {!loading && user ? (
-                  <Link to={dashboardPath} className="btn-primary px-7 py-3 text-[15px]">
-                    Open Dashboard
-                    <ArrowRight className="w-4 h-4" />
-                  </Link>
-                ) : (
-                  <>
-                    <Link to="/login?mode=signup" className="btn-primary px-7 py-3 text-[15px]">
-                      Create Free Account
+        <section className="bg-[#040C12] pb-20">
+          <div className="max-w-[1240px] mx-auto px-5 sm:px-8">
+            <div className="rounded-[28px] bg-[#06131C] border border-cyan-300/25 px-7 py-12 sm:px-12 sm:py-16 text-center relative overflow-hidden">
+              <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_20%_20%,rgba(34,211,238,0.18),transparent_48%),radial-gradient(circle_at_85%_85%,rgba(242,118,69,0.20),transparent_48%)]" />
+              <div className="relative max-w-2xl mx-auto space-y-5">
+                <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-white tracking-tight">
+                  Ready to turn ideas into shipped sprints?
+                </h2>
+                <p className="text-sm sm:text-[15px] text-cyan-100/75 leading-relaxed">
+                  Create an account to explore the AI Sprint Planning Studio, balance team workloads deterministically, and keep every stakeholder in sync.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  {!loading && user ? (
+                    <Link to={dashboardPath} className="btn-primary px-7 py-3 text-[15px]">
+                      Open Dashboard
                       <ArrowRight className="w-4 h-4" />
                     </Link>
-                    <Link
-                      to="/login"
-                      className="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-full bg-white/10 border border-white/15 text-white text-[15px] font-semibold hover:bg-white/15 transition-all"
-                    >
-                      Sign In
-                    </Link>
-                  </>
-                )}
+                  ) : (
+                    <>
+                      <Link to="/login?mode=signup" className="btn-primary px-7 py-3 text-[15px]">
+                        Create Free Account
+                        <ArrowRight className="w-4 h-4" />
+                      </Link>
+                      <Link
+                        to="/login"
+                        className="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-full bg-white/10 border border-cyan-200/25 text-white text-[15px] font-semibold hover:bg-white/15 transition-all"
+                      >
+                        Sign In
+                      </Link>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -784,30 +825,30 @@ export default function LandingPage() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-[#E9DCD5] bg-[#FCF8F4]/70">
-        <div className="max-w-[1240px] mx-auto px-5 sm:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#89817B]">
+      <footer className="border-t border-cyan-300/15 bg-[#040C12]">
+        <div className="max-w-[1240px] mx-auto px-5 sm:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-cyan-100/65">
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-[#F27645] flex items-center justify-center text-white">
               <Zap className="w-3.5 h-3.5 fill-current" />
             </div>
-            <span className="font-bold font-display text-[#242321]">SprintIQ</span>
+            <span className="font-bold font-display text-white">SprintIQ</span>
             <span className="hidden sm:inline">· AI Sprint Planning &amp; Project Management</span>
           </div>
 
           <div className="flex items-center gap-5 font-medium">
-            <a href="#features" className="hover:text-[#242321] transition-colors">
+            <a href="#features" className="hover:text-cyan-200 transition-colors">
               Features
             </a>
-            <a href="#how-it-works" className="hover:text-[#242321] transition-colors">
+            <a href="#how-it-works" className="hover:text-cyan-200 transition-colors">
               Workflow
             </a>
-            <a href="#roles" className="hover:text-[#242321] transition-colors">
+            <a href="#roles" className="hover:text-cyan-200 transition-colors">
               Roles
             </a>
-            <Link to="/login" className="hover:text-[#242321] transition-colors">
+            <Link to="/login" className="hover:text-cyan-200 transition-colors">
               Sign In
             </Link>
-            <Link to="/login?mode=signup" className="hover:text-[#242321] transition-colors">
+            <Link to="/login?mode=signup" className="hover:text-cyan-200 transition-colors">
               Sign Up
             </Link>
           </div>
