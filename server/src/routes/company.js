@@ -1,5 +1,5 @@
 const express = require('express');
-const { db } = require('../db/connection');
+const { queryOne, queryAll } = require('../db/connection');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { refreshAllActiveProjectMetrics } = require('../services/progressService');
 
@@ -9,13 +9,14 @@ const router = express.Router();
 router.use(authenticate, requireRole('COMPANY_HEAD'));
 
 // GET /api/company/overview
-router.get('/overview', (_req, res) => {
-  refreshAllActiveProjectMetrics();
+router.get('/overview', async (_req, res, next) => {
+  try {
+    await refreshAllActiveProjectMetrics();
 
-  const teamCount = db.prepare(`SELECT COUNT(*) AS count FROM teams`).get().count;
+    const teamCountRow = await queryOne(`SELECT COUNT(*) AS count FROM teams`);
+    const teamCount = Number(teamCountRow?.count || 0);
 
-  const projectRows = db
-    .prepare(
+    const projectRows = await queryAll(
       `SELECT p.*, t.name AS team_name, t.department, u.full_name AS leader_name,
               (SELECT COUNT(*) FROM sprints s WHERE s.project_id = p.id) AS sprint_count,
               (SELECT COUNT(*) FROM sprints s WHERE s.project_id = p.id AND s.status = 'COMPLETED') AS completed_sprints,
@@ -26,24 +27,22 @@ router.get('/overview', (_req, res) => {
        JOIN teams t ON t.id = p.team_id
        LEFT JOIN users u ON u.id = t.leader_id
        ORDER BY p.updated_at DESC`
-    )
-    .all();
+    );
 
-  const activeProjects = projectRows.filter((p) => p.status === 'ACTIVE' || p.status === 'DELAYED').length;
-  const completedProjects = projectRows.filter((p) => p.status === 'COMPLETED').length;
-  const ongoingProjects = projectRows.filter((p) => p.status === 'ACTIVE').length;
-  const delayedProjects = projectRows.filter((p) => p.status === 'DELAYED' || p.is_delayed === 1).length;
-  const planningProjects = projectRows.filter((p) => p.status === 'DRAFT' || p.status === 'PLANNING').length;
+    const activeProjects = projectRows.filter((p) => p.status === 'ACTIVE' || p.status === 'DELAYED').length;
+    const completedProjects = projectRows.filter((p) => p.status === 'COMPLETED').length;
+    const ongoingProjects = projectRows.filter((p) => p.status === 'ACTIVE').length;
+    const delayedProjects = projectRows.filter((p) => p.status === 'DELAYED' || Number(p.is_delayed) === 1).length;
+    const planningProjects = projectRows.filter((p) => p.status === 'DRAFT' || p.status === 'PLANNING').length;
 
-  const trackedProjects = projectRows.filter((p) => !['DRAFT'].includes(p.status));
-  const overallCompletionPct =
-    trackedProjects.length > 0
-      ? Math.round((trackedProjects.reduce((acc, p) => acc + Number(p.completion_pct || 0), 0) / trackedProjects.length) * 10) / 10
-      : 0;
+    const trackedProjects = projectRows.filter((p) => !['DRAFT'].includes(p.status));
+    const overallCompletionPct =
+      trackedProjects.length > 0
+        ? Math.round((trackedProjects.reduce((acc, p) => acc + Number(p.completion_pct || 0), 0) / trackedProjects.length) * 10) / 10
+        : 0;
 
-  // Team-wise performance comparison
-  const teams = db
-    .prepare(
+    // Team-wise performance comparison
+    const teamRows = await queryAll(
       `SELECT t.id, t.name, t.department, u.full_name AS leader_name,
               (SELECT COUNT(DISTINCT tm.user_id) FROM team_memberships tm
                JOIN users mu ON mu.id = tm.user_id
@@ -57,21 +56,20 @@ router.get('/overview', (_req, res) => {
        FROM teams t
        LEFT JOIN users u ON u.id = t.leader_id
        ORDER BY avg_completion_pct DESC, t.name ASC`
-    )
-    .all()
-    .map((t) => ({
+    );
+
+    const teams = teamRows.map((t) => ({
       ...t,
       avg_completion_pct: Math.round(Number(t.avg_completion_pct || 0) * 10) / 10,
       on_time_rate:
         t.total_tasks > 0 ? Math.round(((t.total_tasks - t.delayed_tasks) / t.total_tasks) * 1000) / 10 : 100,
     }));
 
-  // Employee productivity overview
-  const employees = db
-    .prepare(
+    // Employee productivity overview (PostgreSQL STRING_AGG + strict GROUP BY)
+    const employeeRows = await queryAll(
       `SELECT u.id, u.employee_id, u.full_name, u.title, u.experience_level, u.avatar_color,
               COALESCE(ec.max_capacity_hours, 80) AS max_capacity_hours,
-              GROUP_CONCAT(DISTINCT t.name) AS team_names,
+              STRING_AGG(DISTINCT t.name, ',') AS team_names,
               (SELECT COUNT(*) FROM task_assignments ta WHERE ta.employee_id = u.id) AS total_assigned,
               (SELECT COUNT(*) FROM task_assignments ta JOIN tasks tk ON tk.id = ta.task_id
                WHERE ta.employee_id = u.id AND tk.status = 'COMPLETED') AS completed_tasks,
@@ -91,11 +89,11 @@ router.get('/overview', (_req, res) => {
        LEFT JOIN team_memberships tm ON tm.user_id = u.id
        LEFT JOIN teams t ON t.id = tm.team_id
        WHERE u.role = 'EMPLOYEE' AND u.is_active = 1
-       GROUP BY u.id
+       GROUP BY u.id, ec.max_capacity_hours
        ORDER BY completed_tasks DESC, avg_task_completion DESC`
-    )
-    .all()
-    .map((e) => ({
+    );
+
+    const employees = employeeRows.map((e) => ({
       ...e,
       current_workload: Math.round(Number(e.current_workload || 0) * 10) / 10,
       hours_logged: Math.round(Number(e.hours_logged || 0) * 10) / 10,
@@ -106,41 +104,42 @@ router.get('/overview', (_req, res) => {
           : 0,
     }));
 
-  const recentActivity = db
-    .prepare(
+    const recentActivity = await queryAll(
       `SELECT pal.*, p.name AS project_name, p.code AS project_code
        FROM project_activity_logs pal
        LEFT JOIN projects p ON p.id = pal.project_id
        ORDER BY pal.created_at DESC, pal.id DESC
        LIMIT 20`
-    )
-    .all();
+    );
 
-  const statusBreakdown = [
-    { name: 'Ongoing', value: ongoingProjects, color: '#4F46E5' },
-    { name: 'Completed', value: completedProjects, color: '#10B981' },
-    { name: 'Delayed', value: delayedProjects, color: '#EF4444' },
-    { name: 'Planning', value: planningProjects, color: '#F59E0B' },
-  ].filter((item) => item.value > 0);
+    const statusBreakdown = [
+      { name: 'Ongoing', value: ongoingProjects, color: '#4F46E5' },
+      { name: 'Completed', value: completedProjects, color: '#10B981' },
+      { name: 'Delayed', value: delayedProjects, color: '#EF4444' },
+      { name: 'Planning', value: planningProjects, color: '#F59E0B' },
+    ].filter((item) => item.value > 0);
 
-  res.json({
-    kpis: {
-      totalTeams: teamCount,
-      totalProjects: projectRows.length,
-      activeProjects,
-      ongoingProjects,
-      completedProjects,
-      delayedProjects,
-      planningProjects,
-      overallCompletionPct,
-      totalEmployees: employees.length,
-    },
-    statusBreakdown,
-    teams,
-    employees,
-    projects: projectRows,
-    recentActivity,
-  });
+    res.json({
+      kpis: {
+        totalTeams: teamCount,
+        totalProjects: projectRows.length,
+        activeProjects,
+        ongoingProjects,
+        completedProjects,
+        delayedProjects,
+        planningProjects,
+        overallCompletionPct,
+        totalEmployees: employees.length,
+      },
+      statusBreakdown,
+      teams,
+      employees,
+      projects: projectRows,
+      recentActivity,
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 module.exports = router;

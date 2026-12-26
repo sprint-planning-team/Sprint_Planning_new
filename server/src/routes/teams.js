@@ -1,5 +1,5 @@
 const express = require('express');
-const { db, runTransaction } = require('../db/connection');
+const { query, queryOne, queryAll, runTransaction } = require('../db/connection');
 const { authenticate, requireRole, getManagedTeamIds } = require('../middleware/auth');
 const { HttpError, parsePositiveInt } = require('../middleware/validate');
 const { getTeamMemberProfiles } = require('../services/allocationEngine');
@@ -9,117 +9,116 @@ const router = express.Router();
 router.use(authenticate);
 
 // GET /api/teams — scoped by role
-router.get('/', (req, res) => {
-  refreshAllActiveProjectMetrics();
+router.get('/', async (req, res, next) => {
+  try {
+    await refreshAllActiveProjectMetrics();
 
-  let teams;
-  if (req.user.role === 'COMPANY_HEAD') {
-    teams = db
-      .prepare(
+    let teams;
+    if (req.user.role === 'COMPANY_HEAD') {
+      teams = await queryAll(
         `SELECT t.*, u.full_name AS leader_name, u.email AS leader_email
          FROM teams t
          LEFT JOIN users u ON u.id = t.leader_id
          ORDER BY t.name ASC`
-      )
-      .all();
-  } else if (req.user.role === 'TEAM_LEADER') {
-    const teamIds = getManagedTeamIds(req.user.id);
-    if (teamIds.length === 0) return res.json({ teams: [] });
-    const placeholders = teamIds.map(() => '?').join(',');
-    teams = db
-      .prepare(
+      );
+    } else if (req.user.role === 'TEAM_LEADER') {
+      const teamIds = await getManagedTeamIds(req.user.id);
+      if (teamIds.length === 0) return res.json({ teams: [] });
+      teams = await queryAll(
         `SELECT t.*, u.full_name AS leader_name, u.email AS leader_email
          FROM teams t
          LEFT JOIN users u ON u.id = t.leader_id
-         WHERE t.id IN (${placeholders})
-         ORDER BY t.name ASC`
-      )
-      .all(...teamIds);
-  } else {
-    teams = db
-      .prepare(
+         WHERE t.id = ANY($1::int[])
+         ORDER BY t.name ASC`,
+        [teamIds]
+      );
+    } else {
+      teams = await queryAll(
         `SELECT DISTINCT t.*, u.full_name AS leader_name, u.email AS leader_email
          FROM teams t
          JOIN team_memberships tm ON tm.team_id = t.id
          LEFT JOIN users u ON u.id = t.leader_id
-         WHERE tm.user_id = ?
-         ORDER BY t.name ASC`
-      )
-      .all(req.user.id);
-  }
+         WHERE tm.user_id = $1
+         ORDER BY t.name ASC`,
+        [req.user.id]
+      );
+    }
 
-  const enriched = teams.map((t) => {
-    const members = getTeamMemberProfiles(t.id);
-    const projectStats = db
-      .prepare(
+    const enriched = [];
+    for (const t of teams) {
+      const members = await getTeamMemberProfiles(t.id);
+      const projectStats = await queryOne(
         `SELECT COUNT(*) AS total,
                 SUM(CASE WHEN status IN ('ACTIVE','DELAYED') THEN 1 ELSE 0 END) AS active,
                 SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed,
                 SUM(CASE WHEN is_delayed = 1 OR status = 'DELAYED' THEN 1 ELSE 0 END) AS delayed
-         FROM projects WHERE team_id = ?`
-      )
-      .get(t.id);
-    return {
-      ...t,
-      member_count: members.length,
-      members,
-      project_stats: {
-        total: projectStats.total || 0,
-        active: projectStats.active || 0,
-        completed: projectStats.completed || 0,
-        delayed: projectStats.delayed || 0,
-      },
-    };
-  });
+         FROM projects WHERE team_id = $1`,
+        [t.id]
+      );
+      enriched.push({
+        ...t,
+        member_count: members.length,
+        members,
+        project_stats: {
+          total: Number(projectStats?.total || 0),
+          active: Number(projectStats?.active || 0),
+          completed: Number(projectStats?.completed || 0),
+          delayed: Number(projectStats?.delayed || 0),
+        },
+      });
+    }
 
-  res.json({ teams: enriched });
+    res.json({ teams: enriched });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // GET /api/teams/leader-overview — dedicated dashboard data for Team Leader
-router.get('/leader-overview', requireRole('TEAM_LEADER'), (req, res) => {
-  refreshAllActiveProjectMetrics();
-  const teamIds = getManagedTeamIds(req.user.id);
-  if (teamIds.length === 0) {
-    return res.json({
-      teams: [],
-      members: [],
-      projects: [],
-      activeSprints: [],
-      delayedTasks: [],
-      taskStats: { total: 0, notStarted: 0, inProgress: 0, blocked: 0, completed: 0, delayed: 0 },
-      employeePerformance: [],
-    });
-  }
+router.get('/leader-overview', requireRole('TEAM_LEADER'), async (req, res, next) => {
+  try {
+    await refreshAllActiveProjectMetrics();
+    const teamIds = await getManagedTeamIds(req.user.id);
+    if (teamIds.length === 0) {
+      return res.json({
+        teams: [],
+        members: [],
+        projects: [],
+        activeSprints: [],
+        delayedTasks: [],
+        taskStats: { total: 0, notStarted: 0, inProgress: 0, blocked: 0, completed: 0, delayed: 0 },
+        employeePerformance: [],
+        recentUpdates: [],
+      });
+    }
 
-  const placeholders = teamIds.map(() => '?').join(',');
-  const teams = db
-    .prepare(
+    const teams = await queryAll(
       `SELECT t.*, u.full_name AS leader_name
        FROM teams t
        LEFT JOIN users u ON u.id = t.leader_id
-       WHERE t.id IN (${placeholders})
-       ORDER BY t.name ASC`
-    )
-    .all(...teamIds);
+       WHERE t.id = ANY($1::int[])
+       ORDER BY t.name ASC`,
+      [teamIds]
+    );
 
-  const memberMap = new Map();
-  for (const t of teams) {
-    for (const m of getTeamMemberProfiles(t.id)) {
-      if (!memberMap.has(m.id)) {
-        memberMap.set(m.id, { ...m, teams: [t.name] });
-      } else {
-        memberMap.get(m.id).teams.push(t.name);
+    const memberMap = new Map();
+    for (const t of teams) {
+      const profiles = await getTeamMemberProfiles(t.id);
+      for (const m of profiles) {
+        if (!memberMap.has(m.id)) {
+          memberMap.set(m.id, { ...m, teams: [t.name] });
+        } else {
+          memberMap.get(m.id).teams.push(t.name);
+        }
       }
     }
-  }
-  const members = Array.from(memberMap.values()).map((m) => ({
-    ...m,
-    utilization_pct:
-      m.max_capacity_hours > 0 ? Math.round((m.current_workload / m.max_capacity_hours) * 1000) / 10 : 0,
-  }));
+    const members = Array.from(memberMap.values()).map((m) => ({
+      ...m,
+      utilization_pct:
+        m.max_capacity_hours > 0 ? Math.round((m.current_workload / m.max_capacity_hours) * 1000) / 10 : 0,
+    }));
 
-  const projects = db
-    .prepare(
+    const projects = await queryAll(
       `SELECT p.*, t.name AS team_name,
               (SELECT COUNT(*) FROM sprints s WHERE s.project_id = p.id) AS sprint_count,
               (SELECT COUNT(*) FROM tasks tk WHERE tk.project_id = p.id) AS task_count,
@@ -127,26 +126,24 @@ router.get('/leader-overview', requireRole('TEAM_LEADER'), (req, res) => {
               (SELECT COUNT(*) FROM tasks tk WHERE tk.project_id = p.id AND tk.is_delayed = 1) AS delayed_tasks
        FROM projects p
        JOIN teams t ON t.id = p.team_id
-       WHERE p.team_id IN (${placeholders})
-       ORDER BY p.updated_at DESC`
-    )
-    .all(...teamIds);
+       WHERE p.team_id = ANY($1::int[])
+       ORDER BY p.updated_at DESC`,
+      [teamIds]
+    );
 
-  const activeSprints = db
-    .prepare(
+    const activeSprints = await queryAll(
       `SELECT s.*, p.name AS project_name, p.code AS project_code, t.name AS team_name,
               (SELECT COUNT(*) FROM tasks tk WHERE tk.sprint_id = s.id) AS task_count,
               (SELECT COUNT(*) FROM tasks tk WHERE tk.sprint_id = s.id AND tk.status = 'COMPLETED') AS completed_tasks
        FROM sprints s
        JOIN projects p ON p.id = s.project_id
        JOIN teams t ON t.id = p.team_id
-       WHERE p.team_id IN (${placeholders}) AND s.status IN ('ACTIVE', 'DELAYED')
-       ORDER BY s.end_date ASC`
-    )
-    .all(...teamIds);
+       WHERE p.team_id = ANY($1::int[]) AND s.status IN ('ACTIVE', 'DELAYED')
+       ORDER BY s.end_date ASC`,
+      [teamIds]
+    );
 
-  const delayedTasks = db
-    .prepare(
+    const delayedTasks = await queryAll(
       `SELECT tk.*, p.name AS project_name, p.code AS project_code, s.name AS sprint_name, s.sprint_number,
               u.full_name AS assignee_name
        FROM tasks tk
@@ -154,28 +151,27 @@ router.get('/leader-overview', requireRole('TEAM_LEADER'), (req, res) => {
        JOIN sprints s ON s.id = tk.sprint_id
        LEFT JOIN task_assignments ta ON ta.task_id = tk.id
        LEFT JOIN users u ON u.id = ta.employee_id
-       WHERE p.team_id IN (${placeholders}) AND (tk.is_delayed = 1 OR tk.status = 'BLOCKED')
-       ORDER BY tk.due_date ASC`
-    )
-    .all(...teamIds);
+       WHERE p.team_id = ANY($1::int[]) AND (tk.is_delayed = 1 OR tk.status = 'BLOCKED')
+       ORDER BY tk.due_date ASC`,
+      [teamIds]
+    );
 
-  const taskStatsRow = db
-    .prepare(
+    const taskStatsRow = await queryOne(
       `SELECT COUNT(*) AS total,
-              SUM(CASE WHEN tk.status = 'NOT_STARTED' THEN 1 ELSE 0 END) AS notStarted,
-              SUM(CASE WHEN tk.status = 'IN_PROGRESS' THEN 1 ELSE 0 END) AS inProgress,
+              SUM(CASE WHEN tk.status = 'NOT_STARTED' THEN 1 ELSE 0 END) AS "notStarted",
+              SUM(CASE WHEN tk.status = 'IN_PROGRESS' THEN 1 ELSE 0 END) AS "inProgress",
               SUM(CASE WHEN tk.status = 'BLOCKED' THEN 1 ELSE 0 END) AS blocked,
               SUM(CASE WHEN tk.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed,
               SUM(CASE WHEN tk.is_delayed = 1 THEN 1 ELSE 0 END) AS delayed
        FROM tasks tk
        JOIN projects p ON p.id = tk.project_id
-       WHERE p.team_id IN (${placeholders})`
-    )
-    .get(...teamIds);
+       WHERE p.team_id = ANY($1::int[])`,
+      [teamIds]
+    );
 
-  const employeePerformance = members.map((m) => {
-    const perf = db
-      .prepare(
+    const employeePerformance = [];
+    for (const m of members) {
+      const perf = await queryOne(
         `SELECT COUNT(tk.id) AS total_tasks,
                 SUM(CASE WHEN tk.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_tasks,
                 SUM(CASE WHEN tk.is_delayed = 1 THEN 1 ELSE 0 END) AS delayed_tasks,
@@ -184,118 +180,117 @@ router.get('/leader-overview', requireRole('TEAM_LEADER'), (req, res) => {
          FROM task_assignments ta
          JOIN tasks tk ON tk.id = ta.task_id
          JOIN projects p ON p.id = tk.project_id
-         WHERE ta.employee_id = ? AND p.team_id IN (${placeholders})`
-      )
-      .get(m.id, ...teamIds);
-    const hoursRow = db
-      .prepare(
+         WHERE ta.employee_id = $1 AND p.team_id = ANY($2::int[])`,
+        [m.id, teamIds]
+      );
+      const hoursRow = await queryOne(
         `SELECT COALESCE(SUM(dpu.hours_spent), 0) AS hours_logged
          FROM daily_progress_updates dpu
          JOIN projects p ON p.id = dpu.project_id
-         WHERE dpu.employee_id = ? AND p.team_id IN (${placeholders})`
-      )
-      .get(m.id, ...teamIds);
+         WHERE dpu.employee_id = $1 AND p.team_id = ANY($2::int[])`,
+        [m.id, teamIds]
+      );
 
-    return {
-      ...m,
-      total_tasks: perf.total_tasks || 0,
-      completed_tasks: perf.completed_tasks || 0,
-      delayed_tasks: perf.delayed_tasks || 0,
-      blocked_tasks: perf.blocked_tasks || 0,
-      avg_completion: Math.round(Number(perf.avg_completion || 0) * 10) / 10,
-      hours_logged: Math.round(Number(hoursRow.hours_logged || 0) * 10) / 10,
-    };
-  });
+      employeePerformance.push({
+        ...m,
+        total_tasks: Number(perf?.total_tasks || 0),
+        completed_tasks: Number(perf?.completed_tasks || 0),
+        delayed_tasks: Number(perf?.delayed_tasks || 0),
+        blocked_tasks: Number(perf?.blocked_tasks || 0),
+        avg_completion: Math.round(Number(perf?.avg_completion || 0) * 10) / 10,
+        hours_logged: Math.round(Number(hoursRow?.hours_logged || 0) * 10) / 10,
+      });
+    }
 
-  const recentUpdates = db
-    .prepare(
+    const recentUpdates = await queryAll(
       `SELECT dpu.*, u.full_name AS employee_name, tk.task_code, tk.title AS task_title, p.name AS project_name
        FROM daily_progress_updates dpu
        JOIN users u ON u.id = dpu.employee_id
        JOIN tasks tk ON tk.id = dpu.task_id
        JOIN projects p ON p.id = dpu.project_id
-       WHERE p.team_id IN (${placeholders})
+       WHERE p.team_id = ANY($1::int[])
        ORDER BY dpu.created_at DESC, dpu.id DESC
-       LIMIT 15`
-    )
-    .all(...teamIds);
+       LIMIT 15`,
+      [teamIds]
+    );
 
-  res.json({
-    teams,
-    members,
-    projects,
-    activeSprints,
-    delayedTasks,
-    taskStats: {
-      total: taskStatsRow.total || 0,
-      notStarted: taskStatsRow.notStarted || 0,
-      inProgress: taskStatsRow.inProgress || 0,
-      blocked: taskStatsRow.blocked || 0,
-      completed: taskStatsRow.completed || 0,
-      delayed: taskStatsRow.delayed || 0,
-    },
-    employeePerformance,
-    recentUpdates,
-  });
+    res.json({
+      teams,
+      members,
+      projects,
+      activeSprints,
+      delayedTasks,
+      taskStats: {
+        total: Number(taskStatsRow?.total || 0),
+        notStarted: Number(taskStatsRow?.notStarted || 0),
+        inProgress: Number(taskStatsRow?.inProgress || 0),
+        blocked: Number(taskStatsRow?.blocked || 0),
+        completed: Number(taskStatsRow?.completed || 0),
+        delayed: Number(taskStatsRow?.delayed || 0),
+      },
+      employeePerformance,
+      recentUpdates,
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // PUT /api/teams/:teamId/members/:userId — Team Leader updates member capacity, experience, skills
-router.put('/:teamId/members/:userId', requireRole('TEAM_LEADER'), (req, res, next) => {
+router.put('/:teamId/members/:userId', requireRole('TEAM_LEADER'), async (req, res, next) => {
   try {
     const teamId = parsePositiveInt(req.params.teamId, 'team ID');
     const userId = parsePositiveInt(req.params.userId, 'user ID');
-    const managedIds = getManagedTeamIds(req.user.id);
+    const managedIds = await getManagedTeamIds(req.user.id);
     if (!managedIds.includes(teamId)) {
       throw new HttpError(403, 'You can only manage members of your assigned teams.');
     }
 
-    const membership = db
-      .prepare(`SELECT id FROM team_memberships WHERE team_id = ? AND user_id = ?`)
-      .get(teamId, userId);
+    const membership = await queryOne(
+      `SELECT id FROM team_memberships WHERE team_id = $1 AND user_id = $2`,
+      [teamId, userId]
+    );
     if (!membership) {
       throw new HttpError(404, 'Member not found in this team.');
     }
 
     const { max_capacity_hours, hours_per_day, experience_level, years_experience, skills } = req.body || {};
 
-    runTransaction(() => {
+    await runTransaction(async () => {
       if (max_capacity_hours !== undefined) {
         const cap = Number(max_capacity_hours);
         if (!Number.isFinite(cap) || cap <= 0 || cap > 400) {
           throw new HttpError(400, 'max_capacity_hours must be between 1 and 400.');
         }
         const hpd = hours_per_day !== undefined ? Math.min(16, Math.max(1, Number(hours_per_day))) : 8;
-        db.prepare(
+        await query(
           `INSERT INTO employee_capacity (user_id, max_capacity_hours, hours_per_day, updated_at)
-           VALUES (?, ?, ?, datetime('now'))
+           VALUES ($1, $2, $3, NOW())
            ON CONFLICT(user_id) DO UPDATE SET
-             max_capacity_hours = excluded.max_capacity_hours,
-             hours_per_day = excluded.hours_per_day,
-             updated_at = datetime('now')`
-        ).run(userId, cap, hpd);
+             max_capacity_hours = EXCLUDED.max_capacity_hours,
+             hours_per_day = EXCLUDED.hours_per_day,
+             updated_at = NOW()`,
+          [userId, cap, hpd]
+        );
       }
 
       if (experience_level && ['JUNIOR', 'MID', 'SENIOR', 'LEAD'].includes(experience_level)) {
         const yrs = years_experience !== undefined ? Math.max(0, Number(years_experience)) : undefined;
         if (yrs !== undefined) {
-          db.prepare(`UPDATE users SET experience_level = ?, years_experience = ?, updated_at = datetime('now') WHERE id = ?`).run(
-            experience_level,
-            yrs,
-            userId
+          await query(
+            `UPDATE users SET experience_level = $1, years_experience = $2, updated_at = NOW() WHERE id = $3`,
+            [experience_level, yrs, userId]
           );
         } else {
-          db.prepare(`UPDATE users SET experience_level = ?, updated_at = datetime('now') WHERE id = ?`).run(
-            experience_level,
-            userId
+          await query(
+            `UPDATE users SET experience_level = $1, updated_at = NOW() WHERE id = $2`,
+            [experience_level, userId]
           );
         }
       }
 
       if (Array.isArray(skills)) {
-        db.prepare(`DELETE FROM employee_skills WHERE user_id = ?`).run(userId);
-        const ins = db.prepare(
-          `INSERT INTO employee_skills (user_id, skill_name, proficiency, years_used) VALUES (?, ?, ?, ?)`
-        );
+        await query(`DELETE FROM employee_skills WHERE user_id = $1`, [userId]);
         const seen = new Set();
         for (const sk of skills) {
           const name = String(sk.skill_name || '').trim();
@@ -303,12 +298,15 @@ router.put('/:teamId/members/:userId', requireRole('TEAM_LEADER'), (req, res, ne
           seen.add(name.toLowerCase());
           const prof = Math.min(5, Math.max(1, Math.round(Number(sk.proficiency) || 3)));
           const yrs = Math.max(0, Number(sk.years_used) || 1);
-          ins.run(userId, name, prof, yrs);
+          await query(
+            `INSERT INTO employee_skills (user_id, skill_name, proficiency, years_used) VALUES ($1, $2, $3, $4)`,
+            [userId, name, prof, yrs]
+          );
         }
       }
     });
 
-    const updatedMembers = getTeamMemberProfiles(teamId);
+    const updatedMembers = await getTeamMemberProfiles(teamId);
     const updated = updatedMembers.find((m) => m.id === userId);
     res.json({ member: updated });
   } catch (err) {

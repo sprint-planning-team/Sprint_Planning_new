@@ -1,6 +1,13 @@
 const path = require('node:path');
+const fs = require('node:fs');
 const crypto = require('node:crypto');
-require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
+const dotenv = require('dotenv');
+
+const rootDir = path.resolve(__dirname, '../..');
+const envPath = path.join(rootDir, '.env');
+const envLocalPath = path.join(rootDir, '.env.local');
+if (fs.existsSync(envPath)) dotenv.config({ path: envPath });
+if (fs.existsSync(envLocalPath)) dotenv.config({ path: envLocalPath, override: false });
 
 const config = {
   port: Number(process.env.PORT) || 4000,
@@ -8,6 +15,7 @@ const config = {
     process.env.JWT_SECRET ||
     crypto.createHash('sha256').update(`sprintiq-dev-${process.cwd()}`).digest('hex'),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '24h',
+  databaseUrl: process.env.DATABASE_URL || '',
   dbPath: path.resolve(__dirname, '../..', process.env.DB_PATH || './data/sprintiq.db'),
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
   llm: {

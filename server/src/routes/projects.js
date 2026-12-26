@@ -1,6 +1,6 @@
 const express = require('express');
 const multer = require('multer');
-const { db, runTransaction, safeJsonParse } = require('../db/connection');
+const { query, queryOne, queryAll, runTransaction, safeJsonParse } = require('../db/connection');
 const {
   authenticate,
   requireRole,
@@ -30,7 +30,7 @@ const upload = multer({
 
 router.use(authenticate);
 
-function generateProjectCode(name) {
+async function generateProjectCode(name) {
   const prefix = String(name || 'PRJ')
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, '')
@@ -38,67 +38,67 @@ function generateProjectCode(name) {
     .padEnd(3, 'X');
   const suffix = Math.floor(100 + Math.random() * 900);
   const candidate = `${prefix}-${suffix}`;
-  const exists = db.prepare(`SELECT 1 FROM projects WHERE code = ?`).get(candidate);
+  const exists = await queryOne(`SELECT 1 AS ok FROM projects WHERE code = $1`, [candidate]);
   return exists ? `${prefix}-${Date.now().toString().slice(-4)}` : candidate;
 }
 
-function hydrateProject(projectId) {
-  const project = db
-    .prepare(
-      `SELECT p.*, t.name AS team_name, t.department,
-              u.full_name AS leader_name,
-              c.full_name AS created_by_name,
-              a.full_name AS approved_by_name
-       FROM projects p
-       JOIN teams t ON t.id = p.team_id
-       LEFT JOIN users u ON u.id = t.leader_id
-       LEFT JOIN users c ON c.id = p.created_by
-       LEFT JOIN users a ON a.id = p.approved_by
-       WHERE p.id = ?`
-    )
-    .get(projectId);
+async function hydrateProject(projectId) {
+  const project = await queryOne(
+    `SELECT p.*, t.name AS team_name, t.department,
+            u.full_name AS leader_name,
+            c.full_name AS created_by_name,
+            a.full_name AS approved_by_name
+     FROM projects p
+     JOIN teams t ON t.id = p.team_id
+     LEFT JOIN users u ON u.id = t.leader_id
+     LEFT JOIN users c ON c.id = p.created_by
+     LEFT JOIN users a ON a.id = p.approved_by
+     WHERE p.id = $1`,
+    [projectId]
+  );
   if (!project) return null;
 
-  const abstractRow = db
-    .prepare(`SELECT * FROM project_abstracts WHERE project_id = ? ORDER BY id DESC LIMIT 1`)
-    .get(projectId);
+  const abstractRow = await queryOne(
+    `SELECT * FROM project_abstracts WHERE project_id = $1 ORDER BY id DESC LIMIT 1`,
+    [projectId]
+  );
 
-  const sprintsRaw = db
-    .prepare(`SELECT * FROM sprints WHERE project_id = ? ORDER BY sprint_number ASC`)
-    .all(projectId);
+  const sprintsRaw = await queryAll(
+    `SELECT * FROM sprints WHERE project_id = $1 ORDER BY sprint_number ASC`,
+    [projectId]
+  );
 
-  const tasksRaw = db
-    .prepare(
-      `SELECT tk.*,
-              ta.employee_id AS assignee_id,
-              ta.assignment_source,
-              eu.full_name AS assignee_name,
-              eu.title AS assignee_title,
-              eu.experience_level AS assignee_experience,
-              eu.avatar_color AS assignee_avatar_color,
-              ae.match_score,
-              ae.skill_score,
-              ae.experience_score,
-              ae.capacity_score,
-              ae.fairness_score,
-              ae.deadline_score,
-              ae.matched_skills_json,
-              ae.missing_skills_json,
-              ae.workload_before,
-              ae.workload_after,
-              ae.remaining_capacity,
-              ae.max_capacity,
-              ae.selection_reason,
-              ae.alternatives_json,
-              ae.validation_warnings_json
-       FROM tasks tk
-       LEFT JOIN task_assignments ta ON ta.task_id = tk.id
-       LEFT JOIN users eu ON eu.id = ta.employee_id
-       LEFT JOIN allocation_explanations ae ON ae.task_id = tk.id
-       WHERE tk.project_id = ?
-       ORDER BY tk.sprint_id ASC, tk.sort_order ASC, tk.id ASC`
-    )
-    .all(projectId);
+  const tasksRaw = await queryAll(
+    `SELECT tk.*,
+            ta.employee_id AS assignee_id,
+            ta.assignment_source,
+            eu.full_name AS assignee_name,
+            eu.title AS assignee_title,
+            eu.experience_level AS assignee_experience,
+            eu.avatar_color AS assignee_avatar_color,
+            ae.match_score,
+            ae.skill_score,
+            ae.experience_score,
+            ae.capacity_score,
+            ae.fairness_score,
+            ae.deadline_score,
+            ae.matched_skills_json,
+            ae.missing_skills_json,
+            ae.workload_before,
+            ae.workload_after,
+            ae.remaining_capacity,
+            ae.max_capacity,
+            ae.selection_reason,
+            ae.alternatives_json,
+            ae.validation_warnings_json
+     FROM tasks tk
+     LEFT JOIN task_assignments ta ON ta.task_id = tk.id
+     LEFT JOIN users eu ON eu.id = ta.employee_id
+     LEFT JOIN allocation_explanations ae ON ae.task_id = tk.id
+     WHERE tk.project_id = $1
+     ORDER BY tk.sprint_id ASC, tk.sort_order ASC, tk.id ASC`,
+    [projectId]
+  );
 
   const tasksBySprint = new Map();
   const formattedTasks = tasksRaw.map((t) => {
@@ -160,7 +160,7 @@ function hydrateProject(projectId) {
     tasks: tasksBySprint.get(s.id) || [],
   }));
 
-  const teamMembers = getTeamMemberProfiles(project.team_id, projectId);
+  const teamMembers = await getTeamMemberProfiles(project.team_id, projectId);
   const employeeProgressMap = new Map();
   for (const t of formattedTasks) {
     if (!t.assignee_id) continue;
@@ -201,17 +201,16 @@ function hydrateProject(projectId) {
     actual_hours: Math.round(ep.actual_hours * 10) / 10,
   }));
 
-  const activity = db
-    .prepare(
-      `SELECT * FROM project_activity_logs
-       WHERE project_id = ?
-       ORDER BY created_at DESC, id DESC
-       LIMIT 30`
-    )
-    .all(projectId)
-    .map((a) => ({ ...a, metadata: safeJsonParse(a.metadata_json, {}) }));
+  const activityRows = await queryAll(
+    `SELECT * FROM project_activity_logs
+     WHERE project_id = $1
+     ORDER BY created_at DESC, id DESC
+     LIMIT 30`,
+    [projectId]
+  );
+  const activity = activityRows.map((a) => ({ ...a, metadata: safeJsonParse(a.metadata_json, {}) }));
 
-  const validation = validateProjectAssignments(projectId, project.team_id);
+  const validation = await validateProjectAssignments(projectId, project.team_id);
 
   return {
     ...project,
@@ -235,11 +234,11 @@ function hydrateProject(projectId) {
 }
 
 // GET /api/projects — list projects scoped strictly by role
-router.get('/', (req, res) => {
-  let rows;
-  if (req.user.role === 'COMPANY_HEAD') {
-    rows = db
-      .prepare(
+router.get('/', async (req, res, next) => {
+  try {
+    let rows;
+    if (req.user.role === 'COMPANY_HEAD') {
+      rows = await queryAll(
         `SELECT p.*, t.name AS team_name, u.full_name AS leader_name,
                 (SELECT COUNT(*) FROM sprints s WHERE s.project_id = p.id) AS sprint_count,
                 (SELECT COUNT(*) FROM tasks tk WHERE tk.project_id = p.id) AS task_count,
@@ -249,14 +248,11 @@ router.get('/', (req, res) => {
          JOIN teams t ON t.id = p.team_id
          LEFT JOIN users u ON u.id = t.leader_id
          ORDER BY p.updated_at DESC`
-      )
-      .all();
-  } else if (req.user.role === 'TEAM_LEADER') {
-    const teamIds = getManagedTeamIds(req.user.id);
-    if (teamIds.length === 0) return res.json({ projects: [] });
-    const ph = teamIds.map(() => '?').join(',');
-    rows = db
-      .prepare(
+      );
+    } else if (req.user.role === 'TEAM_LEADER') {
+      const teamIds = await getManagedTeamIds(req.user.id);
+      if (teamIds.length === 0) return res.json({ projects: [] });
+      rows = await queryAll(
         `SELECT p.*, t.name AS team_name, u.full_name AS leader_name,
                 (SELECT COUNT(*) FROM sprints s WHERE s.project_id = p.id) AS sprint_count,
                 (SELECT COUNT(*) FROM tasks tk WHERE tk.project_id = p.id) AS task_count,
@@ -265,32 +261,34 @@ router.get('/', (req, res) => {
          FROM projects p
          JOIN teams t ON t.id = p.team_id
          LEFT JOIN users u ON u.id = t.leader_id
-         WHERE p.team_id IN (${ph}) OR p.created_by = ?
-         ORDER BY p.updated_at DESC`
-      )
-      .all(...teamIds, req.user.id);
-  } else {
-    rows = db
-      .prepare(
+         WHERE p.team_id = ANY($1::int[]) OR p.created_by = $2
+         ORDER BY p.updated_at DESC`,
+        [teamIds, req.user.id]
+      );
+    } else {
+      rows = await queryAll(
         `SELECT DISTINCT p.*, t.name AS team_name, u.full_name AS leader_name,
                 (SELECT COUNT(*) FROM sprints s WHERE s.project_id = p.id) AS sprint_count,
-                (SELECT COUNT(*) FROM tasks tk JOIN task_assignments ta ON ta.task_id = tk.id WHERE tk.project_id = p.id AND ta.employee_id = ?) AS task_count,
-                (SELECT COUNT(*) FROM tasks tk JOIN task_assignments ta ON ta.task_id = tk.id WHERE tk.project_id = p.id AND ta.employee_id = ? AND tk.status = 'COMPLETED') AS completed_tasks,
-                (SELECT COUNT(*) FROM tasks tk JOIN task_assignments ta ON ta.task_id = tk.id WHERE tk.project_id = p.id AND ta.employee_id = ? AND tk.is_delayed = 1) AS delayed_tasks
+                (SELECT COUNT(*) FROM tasks tk JOIN task_assignments ta ON ta.task_id = tk.id WHERE tk.project_id = p.id AND ta.employee_id = $1) AS task_count,
+                (SELECT COUNT(*) FROM tasks tk JOIN task_assignments ta ON ta.task_id = tk.id WHERE tk.project_id = p.id AND ta.employee_id = $2 AND tk.status = 'COMPLETED') AS completed_tasks,
+                (SELECT COUNT(*) FROM tasks tk JOIN task_assignments ta ON ta.task_id = tk.id WHERE tk.project_id = p.id AND ta.employee_id = $3 AND tk.is_delayed = 1) AS delayed_tasks
          FROM projects p
          JOIN teams t ON t.id = p.team_id
          LEFT JOIN users u ON u.id = t.leader_id
          JOIN tasks tk2 ON tk2.project_id = p.id
-         JOIN task_assignments ta2 ON ta2.task_id = tk2.id AND ta2.employee_id = ?
-         ORDER BY p.updated_at DESC`
-      )
-      .all(req.user.id, req.user.id, req.user.id, req.user.id);
-  }
+         JOIN task_assignments ta2 ON ta2.task_id = tk2.id AND ta2.employee_id = $4
+         ORDER BY p.updated_at DESC`,
+        [req.user.id, req.user.id, req.user.id, req.user.id]
+      );
+    }
 
-  res.json({ projects: rows });
+    res.json({ projects: rows });
+  } catch (err) {
+    next(err);
+  }
 });
 
-// POST /api/projects — create draft project & analyze abstract (supports multipart PDF/TXT upload OR raw JSON)
+// POST /api/projects — create draft project & analyze abstract
 router.post('/', requireRole('TEAM_LEADER'), upload.single('abstractFile'), async (req, res, next) => {
   try {
     const name = String(req.body?.name || '').trim();
@@ -310,7 +308,7 @@ router.post('/', requireRole('TEAM_LEADER'), upload.single('abstractFile'), asyn
       throw new HttpError(400, 'Deadline must be after the project start date.');
     }
 
-    const managedTeams = getManagedTeamIds(req.user.id);
+    const managedTeams = await getManagedTeamIds(req.user.id);
     if (!managedTeams.includes(teamId)) {
       throw new HttpError(403, 'You can only create projects for your assigned teams.');
     }
@@ -328,13 +326,11 @@ router.post('/', requireRole('TEAM_LEADER'), upload.single('abstractFile'), asyn
       throw new HttpError(400, 'Please provide a project abstract (at least 25 characters) or upload a PDF/TXT file.');
     }
 
-    // Collect team skills so AI recommends aligned skill labels
-    const members = getTeamMemberProfiles(teamId);
+    const members = await getTeamMemberProfiles(teamId);
     const teamSkills = Array.from(
       new Set(members.flatMap((m) => m.skills.map((s) => s.skill_name)))
     );
 
-    // Call AI Server / LLM (with transparent NLP fallback)
     const aiResult = await generateSprintPlan({
       projectName: name,
       description,
@@ -344,69 +340,70 @@ router.post('/', requireRole('TEAM_LEADER'), upload.single('abstractFile'), asyn
       teamSkills,
     });
 
-    const projectCode = generateProjectCode(name);
+    const projectCode = await generateProjectCode(name);
 
-    const projectId = runTransaction(() => {
-      const insertProj = db
-        .prepare(
-          `INSERT INTO projects (name, code, description, team_id, created_by, start_date, deadline, status, ai_provider_used)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'PLANNING', ?)`
-        )
-        .run(name, projectCode, description, teamId, req.user.id, startDate, deadline, aiResult.provider);
-
-      const newProjectId = Number(insertProj.lastInsertRowid);
-
-      db.prepare(
-        `INSERT INTO project_abstracts (project_id, raw_text, source_filename, file_type, ai_analysis_json)
-         VALUES (?, ?, ?, ?, ?)`
-      ).run(newProjectId, abstractText, sourceFilename, fileType, JSON.stringify(aiResult.analysis));
-
-      const insSprint = db.prepare(
-        `INSERT INTO sprints (project_id, sprint_number, name, objective, duration_days, start_date, end_date, status, deliverables_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'PLANNED', ?)`
+    const projectId = await runTransaction(async () => {
+      const insertProj = await queryOne(
+        `INSERT INTO projects (name, code, description, team_id, created_by, start_date, deadline, status, ai_provider_used)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'PLANNING', $8)
+         RETURNING id`,
+        [name, projectCode, description, teamId, req.user.id, startDate, deadline, aiResult.provider]
       );
-      const insTask = db.prepare(
-        `INSERT INTO tasks (
-           project_id, sprint_id, task_code, title, description, priority, complexity,
-           required_skills_json, dependency_codes_json, estimated_hours, due_date,
-           deliverable, acceptance_criteria, sort_order
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+
+      const newProjectId = insertProj.id;
+
+      await query(
+        `INSERT INTO project_abstracts (project_id, raw_text, source_filename, file_type, ai_analysis_json)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [newProjectId, abstractText, sourceFilename, fileType, JSON.stringify(aiResult.analysis)]
       );
 
       for (const sprint of aiResult.sprints) {
-        const spRes = insSprint.run(
-          newProjectId,
-          sprint.sprint_number,
-          sprint.name,
-          sprint.objective,
-          sprint.duration_days,
-          sprint.start_date,
-          sprint.end_date,
-          JSON.stringify(sprint.deliverables || [])
+        const spRes = await queryOne(
+          `INSERT INTO sprints (project_id, sprint_number, name, objective, duration_days, start_date, end_date, status, deliverables_json)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'PLANNED', $8)
+           RETURNING id`,
+          [
+            newProjectId,
+            sprint.sprint_number,
+            sprint.name,
+            sprint.objective,
+            sprint.duration_days,
+            sprint.start_date,
+            sprint.end_date,
+            JSON.stringify(sprint.deliverables || []),
+          ]
         );
-        const sprintId = Number(spRes.lastInsertRowid);
+        const sprintId = spRes.id;
 
         for (const task of sprint.tasks) {
-          insTask.run(
-            newProjectId,
-            sprintId,
-            task.task_code,
-            task.title,
-            task.description,
-            task.priority,
-            task.complexity,
-            JSON.stringify(task.required_skills || []),
-            JSON.stringify(task.dependency_codes || []),
-            task.estimated_hours,
-            task.due_date || sprint.end_date,
-            task.deliverable || '',
-            task.acceptance_criteria || '',
-            task.sort_order || 0
+          await query(
+            `INSERT INTO tasks (
+               project_id, sprint_id, task_code, title, description, priority, complexity,
+               required_skills_json, dependency_codes_json, estimated_hours, due_date,
+               deliverable, acceptance_criteria, sort_order
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+            [
+              newProjectId,
+              sprintId,
+              task.task_code,
+              task.title,
+              task.description,
+              task.priority,
+              task.complexity,
+              JSON.stringify(task.required_skills || []),
+              JSON.stringify(task.dependency_codes || []),
+              task.estimated_hours,
+              task.due_date || sprint.end_date,
+              task.deliverable || '',
+              task.acceptance_criteria || '',
+              task.sort_order || 0,
+            ]
           );
         }
       }
 
-      logActivity({
+      await logActivity({
         projectId: newProjectId,
         actor: req.user,
         action: 'PROJECT_CREATED',
@@ -419,7 +416,7 @@ router.post('/', requireRole('TEAM_LEADER'), upload.single('abstractFile'), asyn
       return newProjectId;
     });
 
-    const project = hydrateProject(projectId);
+    const project = await hydrateProject(projectId);
     res.status(201).json({
       project,
       aiMeta: {
@@ -433,13 +430,13 @@ router.post('/', requireRole('TEAM_LEADER'), upload.single('abstractFile'), asyn
 });
 
 // GET /api/projects/:id
-router.get('/:id', (req, res, next) => {
+router.get('/:id', async (req, res, next) => {
   try {
     const projectId = parsePositiveInt(req.params.id, 'project ID');
-    if (!canViewProject(req.user, projectId)) {
+    if (!(await canViewProject(req.user, projectId))) {
       throw new HttpError(403, 'You do not have access to this project.');
     }
-    const project = hydrateProject(projectId);
+    const project = await hydrateProject(projectId);
     if (!project) throw new HttpError(404, 'Project not found.');
     res.json({ project });
   } catch (err) {
@@ -448,13 +445,13 @@ router.get('/:id', (req, res, next) => {
 });
 
 // PUT /api/projects/:id/plan — edit generated sprint plan before approval
-router.put('/:id/plan', (req, res, next) => {
+router.put('/:id/plan', async (req, res, next) => {
   try {
     const projectId = parsePositiveInt(req.params.id, 'project ID');
-    if (!canManageProject(req.user, projectId)) {
+    if (!(await canManageProject(req.user, projectId))) {
       throw new HttpError(403, 'You do not have permission to modify this project plan.');
     }
-    const existing = db.prepare(`SELECT * FROM projects WHERE id = ?`).get(projectId);
+    const existing = await queryOne(`SELECT * FROM projects WHERE id = $1`, [projectId]);
     if (!existing) throw new HttpError(404, 'Project not found.');
 
     const sprints = req.body?.sprints;
@@ -462,18 +459,18 @@ router.put('/:id/plan', (req, res, next) => {
       throw new HttpError(400, 'At least one sprint is required.');
     }
 
-    runTransaction(() => {
+    await runTransaction(async () => {
       const validPriorities = new Set(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']);
       const validComplexities = new Set(['LOW', 'MEDIUM', 'HIGH', 'EXPERT']);
 
-      // Track existing task IDs & assignments so edits preserve IDs/assignments where possible
-      const existingTasks = db.prepare(`SELECT id, task_code FROM tasks WHERE project_id = ?`).all(projectId);
+      const existingTasks = await queryAll(`SELECT id, task_code FROM tasks WHERE project_id = $1`, [projectId]);
       const existingTaskMap = new Map(existingTasks.map((t) => [t.id, t]));
-      const existingSprints = db.prepare(`SELECT id FROM sprints WHERE project_id = ?`).all(projectId);
+      const existingSprints = await queryAll(`SELECT id FROM sprints WHERE project_id = $1`, [projectId]);
       const keepSprintIds = new Set();
       const keepTaskIds = new Set();
 
-      sprints.forEach((sp, sIdx) => {
+      for (let sIdx = 0; sIdx < sprints.length; sIdx += 1) {
+        const sp = sprints[sIdx];
         const sprintNum = sIdx + 1;
         const startDate = isValidDateString(sp.start_date) ? sp.start_date : existing.start_date;
         const endDate = isValidDateString(sp.end_date) ? sp.end_date : existing.deadline;
@@ -483,30 +480,29 @@ router.put('/:id/plan', (req, res, next) => {
         let sprintId;
         if (sp.id && existingSprints.some((es) => es.id === Number(sp.id))) {
           sprintId = Number(sp.id);
-          db.prepare(
+          await query(
             `UPDATE sprints
-             SET sprint_number = ?, name = ?, objective = ?, duration_days = ?, start_date = ?, end_date = ?, deliverables_json = ?, updated_at = datetime('now')
-             WHERE id = ? AND project_id = ?`
-          ).run(
-            sprintNum,
-            String(sp.name || `Sprint ${sprintNum}`).trim(),
-            String(sp.objective || '').trim(),
-            durationDays,
-            startDate,
-            endDate,
-            deliverablesJson,
-            sprintId,
-            projectId
+             SET sprint_number = $1, name = $2, objective = $3, duration_days = $4, start_date = $5, end_date = $6, deliverables_json = $7, updated_at = NOW()
+             WHERE id = $8 AND project_id = $9`,
+            [
+              sprintNum,
+              String(sp.name || `Sprint ${sprintNum}`).trim(),
+              String(sp.objective || '').trim(),
+              durationDays,
+              startDate,
+              endDate,
+              deliverablesJson,
+              sprintId,
+              projectId,
+            ]
           );
         } else {
-          // Temporarily avoid unique sprint_number collision
           const tempNum = 1000 + sprintNum;
-          const r = db
-            .prepare(
-              `INSERT INTO sprints (project_id, sprint_number, name, objective, duration_days, start_date, end_date, status, deliverables_json)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 'PLANNED', ?)`
-            )
-            .run(
+          const r = await queryOne(
+            `INSERT INTO sprints (project_id, sprint_number, name, objective, duration_days, start_date, end_date, status, deliverables_json)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, 'PLANNED', $8)
+             RETURNING id`,
+            [
               projectId,
               tempNum,
               String(sp.name || `Sprint ${sprintNum}`).trim(),
@@ -514,14 +510,16 @@ router.put('/:id/plan', (req, res, next) => {
               durationDays,
               startDate,
               endDate,
-              deliverablesJson
-            );
-          sprintId = Number(r.lastInsertRowid);
+              deliverablesJson,
+            ]
+          );
+          sprintId = r.id;
         }
         keepSprintIds.add(sprintId);
 
         const tasks = Array.isArray(sp.tasks) ? sp.tasks : [];
-        tasks.forEach((tk, tIdx) => {
+        for (let tIdx = 0; tIdx < tasks.length; tIdx += 1) {
+          const tk = tasks[tIdx];
           const priority = validPriorities.has(tk.priority) ? tk.priority : 'MEDIUM';
           const complexity = validComplexities.has(tk.complexity) ? tk.complexity : 'MEDIUM';
           const estHours = Math.max(1, Math.min(200, Number(tk.estimated_hours) || 8));
@@ -532,40 +530,40 @@ router.put('/:id/plan', (req, res, next) => {
 
           if (tk.id && existingTaskMap.has(Number(tk.id))) {
             const taskId = Number(tk.id);
-            db.prepare(
+            await query(
               `UPDATE tasks
-               SET sprint_id = ?, task_code = ?, title = ?, description = ?, priority = ?, complexity = ?,
-                   required_skills_json = ?, dependency_codes_json = ?, estimated_hours = ?, due_date = ?,
-                   deliverable = ?, acceptance_criteria = ?, sort_order = ?, updated_at = datetime('now')
-               WHERE id = ? AND project_id = ?`
-            ).run(
-              sprintId,
-              taskCode,
-              String(tk.title || 'Untitled Task').trim(),
-              String(tk.description || '').trim(),
-              priority,
-              complexity,
-              reqSkills,
-              depCodes,
-              estHours,
-              dueDate,
-              String(tk.deliverable || '').trim(),
-              String(tk.acceptance_criteria || '').trim(),
-              tIdx,
-              taskId,
-              projectId
+               SET sprint_id = $1, task_code = $2, title = $3, description = $4, priority = $5, complexity = $6,
+                   required_skills_json = $7, dependency_codes_json = $8, estimated_hours = $9, due_date = $10,
+                   deliverable = $11, acceptance_criteria = $12, sort_order = $13, updated_at = NOW()
+               WHERE id = $14 AND project_id = $15`,
+              [
+                sprintId,
+                taskCode,
+                String(tk.title || 'Untitled Task').trim(),
+                String(tk.description || '').trim(),
+                priority,
+                complexity,
+                reqSkills,
+                depCodes,
+                estHours,
+                dueDate,
+                String(tk.deliverable || '').trim(),
+                String(tk.acceptance_criteria || '').trim(),
+                tIdx,
+                taskId,
+                projectId,
+              ]
             );
             keepTaskIds.add(taskId);
           } else {
-            const r = db
-              .prepare(
-                `INSERT INTO tasks (
-                   project_id, sprint_id, task_code, title, description, priority, complexity,
-                   required_skills_json, dependency_codes_json, estimated_hours, due_date,
-                   deliverable, acceptance_criteria, sort_order
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-              )
-              .run(
+            const r = await queryOne(
+              `INSERT INTO tasks (
+                 project_id, sprint_id, task_code, title, description, priority, complexity,
+                 required_skills_json, dependency_codes_json, estimated_hours, due_date,
+                 deliverable, acceptance_criteria, sort_order
+               ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+               RETURNING id`,
+              [
                 projectId,
                 sprintId,
                 taskCode,
@@ -579,37 +577,36 @@ router.put('/:id/plan', (req, res, next) => {
                 dueDate,
                 String(tk.deliverable || '').trim(),
                 String(tk.acceptance_criteria || '').trim(),
-                tIdx
-              );
-            keepTaskIds.add(Number(r.lastInsertRowid));
+                tIdx,
+              ]
+            );
+            keepTaskIds.add(r.id);
           }
-        });
-      });
+        }
+      }
 
-      // Remove deleted tasks & sprints
       for (const t of existingTasks) {
         if (!keepTaskIds.has(t.id)) {
-          db.prepare(`DELETE FROM tasks WHERE id = ?`).run(t.id);
+          await query(`DELETE FROM tasks WHERE id = $1`, [t.id]);
         }
       }
       for (const s of existingSprints) {
         if (!keepSprintIds.has(s.id)) {
-          db.prepare(`DELETE FROM sprints WHERE id = ?`).run(s.id);
+          await query(`DELETE FROM sprints WHERE id = $1`, [s.id]);
         }
       }
 
-      // Normalize sprint_number sequence (in case temp numbers 1000+ were used)
-      sprints.forEach((sp, idx) => {
+      for (let idx = 0; idx < sprints.length; idx += 1) {
+        const sp = sprints[idx];
         if (!sp.id || !existingSprints.some((es) => es.id === Number(sp.id))) {
-          db.prepare(`UPDATE sprints SET sprint_number = ? WHERE project_id = ? AND sprint_number = ?`).run(
-            idx + 1,
-            projectId,
-            1000 + idx + 1
+          await query(
+            `UPDATE sprints SET sprint_number = $1 WHERE project_id = $2 AND sprint_number = $3`,
+            [idx + 1, projectId, 1000 + idx + 1]
           );
         }
-      });
+      }
 
-      logActivity({
+      await logActivity({
         projectId,
         actor: req.user,
         action: 'PLAN_UPDATED',
@@ -619,8 +616,8 @@ router.put('/:id/plan', (req, res, next) => {
       });
     });
 
-    recalculateProjectMetrics(projectId);
-    const updated = hydrateProject(projectId);
+    await recalculateProjectMetrics(projectId);
+    const updated = await hydrateProject(projectId);
     broadcastProjectSync(projectId, updated.team_id, [], 'project:updated', { action: 'plan_updated' });
     res.json({ project: updated });
   } catch (err) {
@@ -629,20 +626,20 @@ router.put('/:id/plan', (req, res, next) => {
 });
 
 // POST /api/projects/:id/allocate — run intelligent workload-aware allocation algorithm
-router.post('/:id/allocate', (req, res, next) => {
+router.post('/:id/allocate', async (req, res, next) => {
   try {
     const projectId = parsePositiveInt(req.params.id, 'project ID');
-    if (!canManageProject(req.user, projectId)) {
+    if (!(await canManageProject(req.user, projectId))) {
       throw new HttpError(403, 'You do not have permission to allocate tasks for this project.');
     }
-    const project = db.prepare(`SELECT * FROM projects WHERE id = ?`).get(projectId);
+    const project = await queryOne(`SELECT * FROM projects WHERE id = $1`, [projectId]);
     if (!project) throw new HttpError(404, 'Project not found.');
 
-    const result = computeProjectAllocation(projectId, project.team_id);
+    const result = await computeProjectAllocation(projectId, project.team_id);
 
-    runTransaction(() => {
-      persistAllocationResults(projectId, req.user.id, result);
-      logActivity({
+    await runTransaction(async () => {
+      await persistAllocationResults(projectId, req.user.id, result);
+      await logActivity({
         projectId,
         actor: req.user,
         action: 'TASKS_ALLOCATED',
@@ -657,7 +654,7 @@ router.post('/:id/allocate', (req, res, next) => {
       });
     });
 
-    const updated = hydrateProject(projectId);
+    const updated = await hydrateProject(projectId);
     res.json({ project: updated, allocation: result });
   } catch (err) {
     next(err);
@@ -665,37 +662,35 @@ router.post('/:id/allocate', (req, res, next) => {
 });
 
 // PUT /api/projects/:id/assignments/:taskId — manual override with deterministic validation
-router.put('/:id/assignments/:taskId', (req, res, next) => {
+router.put('/:id/assignments/:taskId', async (req, res, next) => {
   try {
     const projectId = parsePositiveInt(req.params.id, 'project ID');
     const taskId = parsePositiveInt(req.params.taskId, 'task ID');
-    if (!canManageProject(req.user, projectId)) {
+    if (!(await canManageProject(req.user, projectId))) {
       throw new HttpError(403, 'You do not have permission to modify assignments for this project.');
     }
 
-    const project = db.prepare(`SELECT * FROM projects WHERE id = ?`).get(projectId);
+    const project = await queryOne(`SELECT * FROM projects WHERE id = $1`, [projectId]);
     if (!project) throw new HttpError(404, 'Project not found.');
-    const task = db.prepare(`SELECT * FROM tasks WHERE id = ? AND project_id = ?`).get(taskId, projectId);
+    const task = await queryOne(`SELECT * FROM tasks WHERE id = $1 AND project_id = $2`, [taskId, projectId]);
     if (!task) throw new HttpError(404, 'Task not found in this project.');
 
     const employeeId = req.body?.employee_id ? parsePositiveInt(req.body.employee_id, 'employee ID') : null;
 
     if (employeeId) {
-      // Deterministic hard check: employee must belong to team and NOT exceed capacity
-      const currentTasks = db
-        .prepare(
-          `SELECT t.id AS task_id, ta.employee_id
-           FROM tasks t
-           LEFT JOIN task_assignments ta ON ta.task_id = t.id
-           WHERE t.project_id = ?`
-        )
-        .all(projectId)
-        .map((row) => ({
-          task_id: row.task_id,
-          employee_id: row.task_id === taskId ? employeeId : row.employee_id,
-        }));
+      const currentRows = await queryAll(
+        `SELECT t.id AS task_id, ta.employee_id
+         FROM tasks t
+         LEFT JOIN task_assignments ta ON ta.task_id = t.id
+         WHERE t.project_id = $1`,
+        [projectId]
+      );
+      const currentTasks = currentRows.map((row) => ({
+        task_id: row.task_id,
+        employee_id: row.task_id === taskId ? employeeId : row.employee_id,
+      }));
 
-      const validation = validateProjectAssignments(projectId, project.team_id, currentTasks);
+      const validation = await validateProjectAssignments(projectId, project.team_id, currentTasks);
       const blockingErrors = validation.errors.filter(
         (e) => e.type === 'CAPACITY_EXCEEDED' || e.type === 'INVALID_ASSIGNEE'
       );
@@ -710,11 +705,11 @@ router.put('/:id/assignments/:taskId', (req, res, next) => {
       }
     }
 
-    runTransaction(() => {
+    await runTransaction(async () => {
       if (!employeeId) {
-        db.prepare(`DELETE FROM task_assignments WHERE task_id = ?`).run(taskId);
-        db.prepare(`DELETE FROM allocation_explanations WHERE task_id = ?`).run(taskId);
-        logActivity({
+        await query(`DELETE FROM task_assignments WHERE task_id = $1`, [taskId]);
+        await query(`DELETE FROM allocation_explanations WHERE task_id = $1`, [taskId]);
+        await logActivity({
           projectId,
           actor: req.user,
           action: 'TASK_UNASSIGNED',
@@ -723,19 +718,20 @@ router.put('/:id/assignments/:taskId', (req, res, next) => {
           summary: `Unassigned task ${task.task_code}.`,
         });
       } else {
-        db.prepare(
+        await query(
           `INSERT INTO task_assignments (task_id, employee_id, assigned_by, assignment_source, updated_at)
-           VALUES (?, ?, ?, 'MANUAL', datetime('now'))
+           VALUES ($1, $2, $3, 'MANUAL', NOW())
            ON CONFLICT(task_id) DO UPDATE SET
-             employee_id = excluded.employee_id,
-             assigned_by = excluded.assigned_by,
+             employee_id = EXCLUDED.employee_id,
+             assigned_by = EXCLUDED.assigned_by,
              assignment_source = 'MANUAL',
-             updated_at = datetime('now')`
-        ).run(taskId, employeeId, req.user.id);
+             updated_at = NOW()`,
+          [taskId, employeeId, req.user.id]
+        );
 
-        const exp = recalculateManualAssignmentExplanation(projectId, project.team_id, taskId, employeeId);
-        const emp = db.prepare(`SELECT full_name FROM users WHERE id = ?`).get(employeeId);
-        logActivity({
+        const exp = await recalculateManualAssignmentExplanation(projectId, project.team_id, taskId, employeeId);
+        const emp = await queryOne(`SELECT full_name FROM users WHERE id = $1`, [employeeId]);
+        await logActivity({
           projectId,
           actor: req.user,
           action: 'TASK_REASSIGNED',
@@ -746,7 +742,7 @@ router.put('/:id/assignments/:taskId', (req, res, next) => {
       }
     });
 
-    const updated = hydrateProject(projectId);
+    const updated = await hydrateProject(projectId);
     const affected = employeeId ? [employeeId] : [];
     broadcastProjectSync(projectId, project.team_id, affected, 'assignment:updated', { taskId, employeeId });
     res.json({ project: updated });
@@ -756,15 +752,15 @@ router.put('/:id/assignments/:taskId', (req, res, next) => {
 });
 
 // POST /api/projects/:id/allocations/validate — deterministic validation check
-router.post('/:id/allocations/validate', (req, res, next) => {
+router.post('/:id/allocations/validate', async (req, res, next) => {
   try {
     const projectId = parsePositiveInt(req.params.id, 'project ID');
-    if (!canViewProject(req.user, projectId)) {
+    if (!(await canViewProject(req.user, projectId))) {
       throw new HttpError(403, 'Access denied.');
     }
-    const project = db.prepare(`SELECT * FROM projects WHERE id = ?`).get(projectId);
+    const project = await queryOne(`SELECT * FROM projects WHERE id = $1`, [projectId]);
     if (!project) throw new HttpError(404, 'Project not found.');
-    const validation = validateProjectAssignments(projectId, project.team_id, req.body?.assignments || null);
+    const validation = await validateProjectAssignments(projectId, project.team_id, req.body?.assignments || null);
     res.json({ validation });
   } catch (err) {
     next(err);
@@ -772,16 +768,16 @@ router.post('/:id/allocations/validate', (req, res, next) => {
 });
 
 // POST /api/projects/:id/approve — approve & launch sprint plan (ACTIVE)
-router.post('/:id/approve', (req, res, next) => {
+router.post('/:id/approve', async (req, res, next) => {
   try {
     const projectId = parsePositiveInt(req.params.id, 'project ID');
-    if (!canManageProject(req.user, projectId)) {
+    if (!(await canManageProject(req.user, projectId))) {
       throw new HttpError(403, 'You do not have permission to approve this project.');
     }
-    const project = db.prepare(`SELECT * FROM projects WHERE id = ?`).get(projectId);
+    const project = await queryOne(`SELECT * FROM projects WHERE id = $1`, [projectId]);
     if (!project) throw new HttpError(404, 'Project not found.');
 
-    const validation = validateProjectAssignments(projectId, project.team_id);
+    const validation = await validateProjectAssignments(projectId, project.team_id);
     if (!validation.valid) {
       return res.status(422).json({
         error: 'Cannot approve sprint plan while deterministic validation errors exist.',
@@ -789,28 +785,29 @@ router.post('/:id/approve', (req, res, next) => {
       });
     }
 
-    const sprintCount = db.prepare(`SELECT COUNT(*) AS count FROM sprints WHERE project_id = ?`).get(projectId).count;
-    const taskCount = db.prepare(`SELECT COUNT(*) AS count FROM tasks WHERE project_id = ?`).get(projectId).count;
+    const sprintCount = Number((await queryOne(`SELECT COUNT(*) AS count FROM sprints WHERE project_id = $1`, [projectId]))?.count || 0);
+    const taskCount = Number((await queryOne(`SELECT COUNT(*) AS count FROM tasks WHERE project_id = $1`, [projectId]))?.count || 0);
     if (sprintCount === 0 || taskCount === 0) {
       throw new HttpError(400, 'Project must contain at least one sprint and one task before approval.');
     }
 
-    runTransaction(() => {
-      db.prepare(
+    await runTransaction(async () => {
+      await query(
         `UPDATE projects
-         SET status = 'ACTIVE', approved_at = datetime('now'), approved_by = ?, updated_at = datetime('now')
-         WHERE id = ?`
-      ).run(req.user.id, projectId);
+         SET status = 'ACTIVE', approved_at = NOW(), approved_by = $1, updated_at = NOW()
+         WHERE id = $2`,
+        [req.user.id, projectId]
+      );
 
-      // Mark first sprint ACTIVE
-      db.prepare(
-        `UPDATE sprints SET status = 'ACTIVE', updated_at = datetime('now')
-         WHERE project_id = ? AND sprint_number = 1`
-      ).run(projectId);
+      await query(
+        `UPDATE sprints SET status = 'ACTIVE', updated_at = NOW()
+         WHERE project_id = $1 AND sprint_number = 1`,
+        [projectId]
+      );
 
-      recalculateProjectMetrics(projectId);
+      await recalculateProjectMetrics(projectId);
 
-      logActivity({
+      await logActivity({
         projectId,
         actor: req.user,
         action: 'PROJECT_APPROVED',
@@ -820,16 +817,15 @@ router.post('/:id/approve', (req, res, next) => {
       });
     });
 
-    const assigneeIds = db
-      .prepare(
-        `SELECT DISTINCT ta.employee_id FROM task_assignments ta
-         JOIN tasks t ON t.id = ta.task_id
-         WHERE t.project_id = ?`
-      )
-      .all(projectId)
-      .map((r) => r.employee_id);
+    const assigneeRows = await queryAll(
+      `SELECT DISTINCT ta.employee_id FROM task_assignments ta
+       JOIN tasks t ON t.id = ta.task_id
+       WHERE t.project_id = $1`,
+      [projectId]
+    );
+    const assigneeIds = assigneeRows.map((r) => r.employee_id);
 
-    const updated = hydrateProject(projectId);
+    const updated = await hydrateProject(projectId);
     broadcastProjectSync(projectId, project.team_id, assigneeIds, 'project:approved', { name: project.name });
     res.json({ project: updated });
   } catch (err) {
@@ -838,18 +834,18 @@ router.post('/:id/approve', (req, res, next) => {
 });
 
 // DELETE /api/projects/:id — only planning/draft projects by managing Team Leader
-router.delete('/:id', (req, res, next) => {
+router.delete('/:id', async (req, res, next) => {
   try {
     const projectId = parsePositiveInt(req.params.id, 'project ID');
-    if (!canManageProject(req.user, projectId)) {
+    if (!(await canManageProject(req.user, projectId))) {
       throw new HttpError(403, 'You do not have permission to delete this project.');
     }
-    const project = db.prepare(`SELECT * FROM projects WHERE id = ?`).get(projectId);
+    const project = await queryOne(`SELECT * FROM projects WHERE id = $1`, [projectId]);
     if (!project) throw new HttpError(404, 'Project not found.');
     if (!['DRAFT', 'PLANNING'].includes(project.status)) {
       throw new HttpError(400, 'Only draft or planning projects can be deleted.');
     }
-    db.prepare(`DELETE FROM projects WHERE id = ?`).run(projectId);
+    await query(`DELETE FROM projects WHERE id = $1`, [projectId]);
     broadcastProjectSync(projectId, project.team_id, [], 'project:deleted', { projectId });
     res.json({ message: 'Draft project deleted.' });
   } catch (err) {

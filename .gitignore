@@ -6,5 +6,10 @@ data/*.db-shm
 server/data/*.db
 server/data/*.db-wal
 server/data/*.db-shm
+*.db.backup
 .env
+.env.local
+.env.*.local
+.neon
 *.log
+.env.local

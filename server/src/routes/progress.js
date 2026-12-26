@@ -1,5 +1,5 @@
 const express = require('express');
-const { db, runTransaction } = require('../db/connection');
+const { query, queryOne, queryAll, runTransaction } = require('../db/connection');
 const { authenticate, requireRole, canViewProject } = require('../middleware/auth');
 const { HttpError, isValidDateString, parsePositiveInt } = require('../middleware/validate');
 const { recalculateProjectMetrics, todayIso } = require('../services/progressService');
@@ -12,8 +12,7 @@ router.use(authenticate);
 const VALID_STATUSES = new Set(['NOT_STARTED', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED']);
 
 // POST /api/progress — append immutable daily progress update (Employees only)
-// Triggers transactional task update, sprint/project completion recalculation, activity log, and real-time WS broadcast.
-router.post('/', requireRole('EMPLOYEE'), (req, res, next) => {
+router.post('/', requireRole('EMPLOYEE'), async (req, res, next) => {
   try {
     const taskId = parsePositiveInt(req.body?.taskId || req.body?.task_id, 'task ID');
     const workCompleted = String(req.body?.workCompleted || req.body?.work_completed || '').trim();
@@ -40,16 +39,14 @@ router.post('/', requireRole('EMPLOYEE'), (req, res, next) => {
       throw new HttpError(400, 'Invalid update date (expected YYYY-MM-DD).');
     }
 
-    // Verify task is strictly assigned to this employee
-    const task = db
-      .prepare(
-        `SELECT tk.*, p.team_id, p.name AS project_name, ta.employee_id
-         FROM tasks tk
-         JOIN projects p ON p.id = tk.project_id
-         JOIN task_assignments ta ON ta.task_id = tk.id
-         WHERE tk.id = ? AND ta.employee_id = ?`
-      )
-      .get(taskId, req.user.id);
+    const task = await queryOne(
+      `SELECT tk.*, p.team_id, p.name AS project_name, ta.employee_id
+       FROM tasks tk
+       JOIN projects p ON p.id = tk.project_id
+       JOIN task_assignments ta ON ta.task_id = tk.id
+       WHERE tk.id = $1 AND ta.employee_id = $2`,
+      [taskId, req.user.id]
+    );
 
     if (!task) {
       throw new HttpError(403, 'You can only submit progress updates for tasks assigned to you.');
@@ -58,16 +55,14 @@ router.post('/', requireRole('EMPLOYEE'), (req, res, next) => {
     const effectiveCompletion = status === 'COMPLETED' ? 100 : status === 'NOT_STARTED' ? 0 : Math.round(completionPct * 10) / 10;
     const effectiveStatus = effectiveCompletion >= 100 ? 'COMPLETED' : status;
 
-    const result = runTransaction(() => {
-      // 1. Append immutable history record (NEVER overwrites prior updates)
-      const ins = db
-        .prepare(
-          `INSERT INTO daily_progress_updates (
-             task_id, employee_id, project_id, sprint_id, update_date,
-             work_completed, completion_pct, hours_spent, remaining_work, blockers, status
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .run(
+    const result = await runTransaction(async () => {
+      const ins = await queryOne(
+        `INSERT INTO daily_progress_updates (
+           task_id, employee_id, project_id, sprint_id, update_date,
+           work_completed, completion_pct, hours_spent, remaining_work, blockers, status
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         RETURNING *`,
+        [
           taskId,
           req.user.id,
           task.project_id,
@@ -78,28 +73,27 @@ router.post('/', requireRole('EMPLOYEE'), (req, res, next) => {
           hoursSpent,
           remainingWork,
           blockers,
-          effectiveStatus
-        );
+          effectiveStatus,
+        ]
+      );
 
-      // 2. Sum actual hours from full immutable history so numbers stay exact
-      const totalHoursRow = db
-        .prepare(`SELECT COALESCE(SUM(hours_spent), 0) AS total FROM daily_progress_updates WHERE task_id = ?`)
-        .get(taskId);
-      const totalActualHours = Math.round(Number(totalHoursRow.total || 0) * 10) / 10;
+      const totalHoursRow = await queryOne(
+        `SELECT COALESCE(SUM(hours_spent), 0) AS total FROM daily_progress_updates WHERE task_id = $1`,
+        [taskId]
+      );
+      const totalActualHours = Math.round(Number(totalHoursRow?.total || 0) * 10) / 10;
 
-      // 3. Update task snapshot
-      db.prepare(
+      await query(
         `UPDATE tasks
-         SET completion_pct = ?, status = ?, actual_hours = ?, updated_at = datetime('now')
-         WHERE id = ?`
-      ).run(effectiveCompletion, effectiveStatus, totalActualHours, taskId);
+         SET completion_pct = $1, status = $2, actual_hours = $3, updated_at = NOW()
+         WHERE id = $4`,
+        [effectiveCompletion, effectiveStatus, totalActualHours, taskId]
+      );
 
-      // 4. Recalculate sprint & project completion + delay flags
-      const updatedProject = recalculateProjectMetrics(task.project_id);
-      const updatedSprint = db.prepare(`SELECT * FROM sprints WHERE id = ?`).get(task.sprint_id);
+      const updatedProject = await recalculateProjectMetrics(task.project_id);
+      const updatedSprint = await queryOne(`SELECT * FROM sprints WHERE id = $1`, [task.sprint_id]);
 
-      // 5. Log activity event
-      logActivity({
+      await logActivity({
         projectId: task.project_id,
         actor: req.user,
         action: effectiveStatus === 'BLOCKED' ? 'TASK_BLOCKED' : 'PROGRESS_SUBMITTED',
@@ -115,16 +109,14 @@ router.post('/', requireRole('EMPLOYEE'), (req, res, next) => {
         },
       });
 
-      const entry = db.prepare(`SELECT * FROM daily_progress_updates WHERE id = ?`).get(Number(ins.lastInsertRowid));
       return {
-        entry,
+        entry: ins,
         updatedProject,
         updatedSprint,
         actualHours: totalActualHours,
       };
     });
 
-    // 6. Real-time WebSocket push to Company Heads, Team Leaders, and the Employee
     broadcastProjectSync(task.project_id, task.team_id, [req.user.id], 'progress:updated', {
       taskId,
       taskCode: task.task_code,
@@ -153,24 +145,23 @@ router.post('/', requireRole('EMPLOYEE'), (req, res, next) => {
 });
 
 // GET /api/progress/task/:taskId — view full immutable update history for a task
-router.get('/task/:taskId', (req, res, next) => {
+router.get('/task/:taskId', async (req, res, next) => {
   try {
     const taskId = parsePositiveInt(req.params.taskId, 'task ID');
-    const task = db.prepare(`SELECT id, project_id, task_code, title FROM tasks WHERE id = ?`).get(taskId);
+    const task = await queryOne(`SELECT id, project_id, task_code, title FROM tasks WHERE id = $1`, [taskId]);
     if (!task) throw new HttpError(404, 'Task not found.');
-    if (!canViewProject(req.user, task.project_id)) {
+    if (!(await canViewProject(req.user, task.project_id))) {
       throw new HttpError(403, 'Access denied.');
     }
 
-    const updates = db
-      .prepare(
-        `SELECT dpu.*, u.full_name AS employee_name, u.employee_id AS emp_code
-         FROM daily_progress_updates dpu
-         JOIN users u ON u.id = dpu.employee_id
-         WHERE dpu.task_id = ?
-         ORDER BY dpu.update_date DESC, dpu.created_at DESC, dpu.id DESC`
-      )
-      .all(taskId);
+    const updates = await queryAll(
+      `SELECT dpu.*, u.full_name AS employee_name, u.employee_id AS emp_code
+       FROM daily_progress_updates dpu
+       JOIN users u ON u.id = dpu.employee_id
+       WHERE dpu.task_id = $1
+       ORDER BY dpu.update_date DESC, dpu.created_at DESC, dpu.id DESC`,
+      [taskId]
+    );
 
     res.json({ task, updates });
   } catch (err) {

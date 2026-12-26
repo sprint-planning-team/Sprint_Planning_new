@@ -28,14 +28,17 @@ function errorHandler(err, req, res, _next) {
   if (err.code === 'LIMIT_FILE_SIZE') {
     return res.status(400).json({ error: 'Uploaded file exceeds the 10 MB size limit.' });
   }
-  if (err.message && /UNIQUE constraint failed/i.test(err.message)) {
+  if (err.code === '23505' || (err.message && /UNIQUE constraint failed/i.test(err.message))) {
     return res.status(409).json({ error: 'A record with this unique value already exists.' });
   }
-  if (err.message && /FOREIGN KEY constraint failed/i.test(err.message)) {
+  if (err.code === '23503' || (err.message && /FOREIGN KEY constraint failed/i.test(err.message))) {
     return res.status(400).json({ error: 'Referenced record does not exist.' });
   }
-  if (err.message && /CHECK constraint failed/i.test(err.message)) {
+  if (err.code === '23514' || (err.message && /CHECK constraint failed/i.test(err.message))) {
     return res.status(400).json({ error: 'Input value violates database validation rules.' });
+  }
+  if (err.code === '22P02') {
+    return res.status(400).json({ error: 'Invalid input syntax.' });
   }
   console.error('[API Error]', err);
   return res.status(500).json({ error: 'Internal server error.' });

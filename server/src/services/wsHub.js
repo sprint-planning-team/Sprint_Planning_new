@@ -9,7 +9,7 @@ const clients = new Set();
 function attachWebSocket(server) {
   wss = new WebSocketServer({ server, path: '/ws' });
 
-  wss.on('connection', (socket, req) => {
+  wss.on('connection', async (socket, req) => {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const token = url.searchParams.get('token');
 
@@ -20,7 +20,7 @@ function attachWebSocket(server) {
 
     try {
       const payload = jwt.verify(token, config.jwtSecret);
-      const user = getUserById(payload.sub);
+      const user = await getUserById(payload.sub);
       if (!user) {
         socket.close(4001, 'Invalid user');
         return;

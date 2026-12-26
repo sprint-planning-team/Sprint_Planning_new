@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const express = require('express');
 const cors = require('cors');
 const config = require('./config');
-const { db } = require('./db/connection');
+const { queryOne, testConnection, closePool } = require('./db/connection');
 const { initSchema } = require('./db/schema');
 const { attachWebSocket } = require('./services/wsHub');
 const { errorHandler } = require('./middleware/validate');
@@ -17,15 +17,6 @@ const projectRoutes = require('./routes/projects');
 const taskRoutes = require('./routes/tasks');
 const progressRoutes = require('./routes/progress');
 const aiRoutes = require('./routes/ai');
-
-initSchema();
-
-// Auto-seed idempotently when starting against an empty database (e.g. fresh container)
-const initialUserCount = db.prepare(`SELECT COUNT(*) AS count FROM users`).get().count;
-if (initialUserCount === 0) {
-  console.log('Database is empty — running automatic initial seed...');
-  seed();
-}
 
 const allowedOrigins = (process.env.CORS_ORIGIN || '')
   .split(',')
@@ -51,14 +42,27 @@ app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 
 // Health check
-app.get('/api/health', (_req, res) => {
-  const userCount = db.prepare(`SELECT COUNT(*) AS count FROM users`).get().count;
-  res.json({
-    status: 'ok',
-    service: 'SprintIQ API',
-    timestamp: new Date().toISOString(),
-    initialized: userCount > 0,
-  });
+app.get('/api/health', async (_req, res) => {
+  try {
+    const userRow = await queryOne(`SELECT COUNT(*) AS count FROM users`);
+    const userCount = Number(userRow?.count || 0);
+    res.json({
+      status: 'ok',
+      service: 'SprintIQ API',
+      database: 'postgresql',
+      timestamp: new Date().toISOString(),
+      initialized: userCount > 0,
+    });
+  } catch (err) {
+    console.error('[Health Check Error]', err.message);
+    res.status(503).json({
+      status: 'error',
+      service: 'SprintIQ API',
+      database: 'postgresql',
+      error: 'Database unavailable',
+      timestamp: new Date().toISOString(),
+    });
+  }
 });
 
 // API Routes
@@ -88,10 +92,35 @@ app.use(errorHandler);
 const server = http.createServer(app);
 attachWebSocket(server);
 
-server.listen(config.port, '0.0.0.0', () => {
-  const userCount = db.prepare(`SELECT COUNT(*) AS count FROM users`).get().count;
-  console.log(`SprintIQ Server listening on http://localhost:${config.port}`);
-  if (userCount === 0) {
-    console.log('Database is empty. Run "npm run seed" to initialize organization accounts and sample projects.');
+async function start() {
+  const connInfo = await testConnection();
+  console.log(`Connected to PostgreSQL database "${connInfo.database_name}"`);
+
+  await initSchema();
+
+  // Auto-seed idempotently when starting against an empty database
+  const userRow = await queryOne(`SELECT COUNT(*) AS count FROM users`);
+  if (Number(userRow?.count || 0) === 0) {
+    console.log('Database is empty — running automatic initial seed...');
+    await seed();
   }
+
+  server.listen(config.port, '0.0.0.0', () => {
+    console.log(`SprintIQ Server listening on http://localhost:${config.port}`);
+  });
+}
+
+const shutdown = async () => {
+  server.close(async () => {
+    await closePool();
+    process.exit(0);
+  });
+};
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+start().catch(async (err) => {
+  console.error('Failed to start SprintIQ Server:', err.message);
+  await closePool();
+  process.exit(1);
 });

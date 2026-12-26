@@ -1,4 +1,4 @@
-const { db, safeJsonParse } = require('../db/connection');
+const { query, queryOne, queryAll, safeJsonParse } = require('../db/connection');
 
 const EXPERIENCE_RANK = {
   JUNIOR: 1,
@@ -29,55 +29,58 @@ function normalizeSkill(s) {
  * Load all active team members along with skills, max capacity, and current active workload
  * across ALL projects (optionally excluding tasks belonging to a project being re-allocated).
  */
-function getTeamMemberProfiles(teamId, excludeProjectId = null) {
-  const rows = db
-    .prepare(
-      `SELECT DISTINCT u.id, u.employee_id, u.full_name, u.email, u.role, u.title,
-              u.experience_level, u.years_experience, u.avatar_color,
-              COALESCE(ec.max_capacity_hours, 80) AS max_capacity_hours,
-              COALESCE(ec.hours_per_day, 8) AS hours_per_day,
-              COALESCE(ec.working_days_per_week, 5) AS working_days_per_week
-       FROM users u
-       JOIN team_memberships tm ON tm.user_id = u.id
-       LEFT JOIN employee_capacity ec ON ec.user_id = u.id
-       WHERE tm.team_id = ? AND u.is_active = 1 AND u.role = 'EMPLOYEE'
-       ORDER BY u.full_name ASC`
-    )
-    .all(teamId);
+async function getTeamMemberProfiles(teamId, excludeProjectId = null) {
+  const rows = await queryAll(
+    `SELECT DISTINCT u.id, u.employee_id, u.full_name, u.email, u.role, u.title,
+            u.experience_level, u.years_experience, u.avatar_color,
+            COALESCE(ec.max_capacity_hours, 80) AS max_capacity_hours,
+            COALESCE(ec.hours_per_day, 8) AS hours_per_day,
+            COALESCE(ec.working_days_per_week, 5) AS working_days_per_week
+     FROM users u
+     JOIN team_memberships tm ON tm.user_id = u.id
+     LEFT JOIN employee_capacity ec ON ec.user_id = u.id
+     WHERE tm.team_id = $1 AND u.is_active = 1 AND u.role = 'EMPLOYEE'
+     ORDER BY u.full_name ASC`,
+    [teamId]
+  );
 
-  return rows.map((member) => {
-    const skills = db
-      .prepare(`SELECT skill_name, proficiency, years_used FROM employee_skills WHERE user_id = ?`)
-      .all(member.id);
-
-    const workloadSql = excludeProjectId
-      ? `SELECT COALESCE(SUM(t.estimated_hours * (1.0 - t.completion_pct / 100.0)), 0) AS remaining_hours,
-                COUNT(t.id) AS open_tasks,
-                MIN(t.due_date) AS earliest_due
-         FROM task_assignments ta
-         JOIN tasks t ON t.id = ta.task_id
-         JOIN projects p ON p.id = t.project_id
-         WHERE ta.employee_id = ?
-           AND t.status != 'COMPLETED'
-           AND p.status IN ('ACTIVE', 'DELAYED', 'PLANNING')
-           AND p.id != ?`
-      : `SELECT COALESCE(SUM(t.estimated_hours * (1.0 - t.completion_pct / 100.0)), 0) AS remaining_hours,
-                COUNT(t.id) AS open_tasks,
-                MIN(t.due_date) AS earliest_due
-         FROM task_assignments ta
-         JOIN tasks t ON t.id = ta.task_id
-         JOIN projects p ON p.id = t.project_id
-         WHERE ta.employee_id = ?
-           AND t.status != 'COMPLETED'
-           AND p.status IN ('ACTIVE', 'DELAYED', 'PLANNING')`;
+  const profiles = [];
+  for (const member of rows) {
+    const skills = await queryAll(
+      `SELECT skill_name, proficiency, years_used FROM employee_skills WHERE user_id = $1`,
+      [member.id]
+    );
 
     const loadRow = excludeProjectId
-      ? db.prepare(workloadSql).get(member.id, excludeProjectId)
-      : db.prepare(workloadSql).get(member.id);
+      ? await queryOne(
+          `SELECT COALESCE(SUM(t.estimated_hours * (1.0 - t.completion_pct / 100.0)), 0) AS remaining_hours,
+                  COUNT(t.id) AS open_tasks,
+                  MIN(t.due_date) AS earliest_due
+           FROM task_assignments ta
+           JOIN tasks t ON t.id = ta.task_id
+           JOIN projects p ON p.id = t.project_id
+           WHERE ta.employee_id = $1
+             AND t.status != 'COMPLETED'
+             AND p.status IN ('ACTIVE', 'DELAYED', 'PLANNING')
+             AND p.id != $2`,
+          [member.id, excludeProjectId]
+        )
+      : await queryOne(
+          `SELECT COALESCE(SUM(t.estimated_hours * (1.0 - t.completion_pct / 100.0)), 0) AS remaining_hours,
+                  COUNT(t.id) AS open_tasks,
+                  MIN(t.due_date) AS earliest_due
+           FROM task_assignments ta
+           JOIN tasks t ON t.id = ta.task_id
+           JOIN projects p ON p.id = t.project_id
+           WHERE ta.employee_id = $1
+             AND t.status != 'COMPLETED'
+             AND p.status IN ('ACTIVE', 'DELAYED', 'PLANNING')`,
+          [member.id]
+        );
 
     const existingWorkload = Math.round((Number(loadRow?.remaining_hours) || 0) * 10) / 10;
 
-    return {
+    profiles.push({
       ...member,
       skills,
       existing_workload: existingWorkload,
@@ -85,8 +88,10 @@ function getTeamMemberProfiles(teamId, excludeProjectId = null) {
       open_tasks_count: Number(loadRow?.open_tasks) || 0,
       earliest_due_date: loadRow?.earliest_due || null,
       remaining_capacity: Math.max(0, Math.round((member.max_capacity_hours - existingWorkload) * 10) / 10),
-    };
-  });
+    });
+  }
+
+  return profiles;
 }
 
 function detectDependencyCycles(tasks) {
@@ -138,7 +143,6 @@ function scoreCandidateForTask(member, task, avgUtilization) {
     const exact = memberSkillMap.get(key);
     let bestMatch = exact;
     if (!bestMatch) {
-      // Partial token match (e.g. "REST APIs" vs "REST API")
       for (const [mKey, mObj] of memberSkillMap.entries()) {
         if (mKey.includes(key) || key.includes(mKey)) {
           bestMatch = mObj;
@@ -156,7 +160,7 @@ function scoreCandidateForTask(member, task, avgUtilization) {
 
   const skillScore =
     requiredSkills.length > 0
-      ? Math.round(((skillRatioSum / requiredSkills.length) * 45) * 10) / 10
+      ? Math.round((skillRatioSum / requiredSkills.length) * 45 * 10) / 10
       : 30;
 
   // 2. Experience Score (0..20)
@@ -164,7 +168,7 @@ function scoreCandidateForTask(member, task, avgUtilization) {
   const reqRank = COMPLEXITY_REQ_EXP[task.complexity] || 2;
   let experienceScore;
   if (memRank >= reqRank) {
-    experienceScore = 20 - Math.max(0, memRank - reqRank) * 1.5; // slight preference not to waste LEAD on LOW task
+    experienceScore = 20 - Math.max(0, memRank - reqRank) * 1.5;
   } else {
     experienceScore = Math.max(4, 20 - (reqRank - memRank) * 7.5);
   }
@@ -252,9 +256,7 @@ function buildSelectionReason(scored, task, alternatives) {
   } else {
     parts.push('no exact skill match found in team, selected best available generalist');
   }
-  parts.push(
-    `${scored.member.experience_level} experience fits ${task.complexity} complexity`
-  );
+  parts.push(`${scored.member.experience_level} experience fits ${task.complexity} complexity`);
   parts.push(
     `keeps workload within capacity (${scored.workloadBefore}h -> ${scored.workloadAfter}h of ${scored.maxCapacity}h, ${scored.remainingCapacity}h remaining)`
   );
@@ -266,24 +268,20 @@ function buildSelectionReason(scored, task, alternatives) {
 
 /**
  * Deterministic workload-aware task allocation algorithm.
- * Respects hard capacity constraint (NEVER over-allocates), matches skills, considers experience,
- * distributes fairly, accounts for existing deadlines, and orders by dependency/priority/complexity.
  */
-function computeProjectAllocation(projectId, teamId) {
-  const members = getTeamMemberProfiles(teamId, projectId);
-  const tasks = db
-    .prepare(
-      `SELECT t.*, s.sprint_number, s.start_date AS sprint_start, s.end_date AS sprint_end
-       FROM tasks t
-       JOIN sprints s ON s.id = t.sprint_id
-       WHERE t.project_id = ?
-       ORDER BY s.sprint_number ASC, t.sort_order ASC, t.id ASC`
-    )
-    .all(projectId);
+async function computeProjectAllocation(projectId, teamId) {
+  const members = await getTeamMemberProfiles(teamId, projectId);
+  const tasks = await queryAll(
+    `SELECT t.*, s.sprint_number, s.start_date AS sprint_start, s.end_date AS sprint_end
+     FROM tasks t
+     JOIN sprints s ON s.id = t.sprint_id
+     WHERE t.project_id = $1
+     ORDER BY s.sprint_number ASC, t.sort_order ASC, t.id ASC`,
+    [projectId]
+  );
 
   const cycleWarnings = detectDependencyCycles(tasks);
 
-  // Sort tasks so critical/high-complexity & earlier sprint tasks claim best-suited capacity first
   const orderedTasks = [...tasks].sort((a, b) => {
     if (a.sprint_number !== b.sprint_number) return a.sprint_number - b.sprint_number;
     const pDiff = (PRIORITY_ORDER[b.priority] || 2) - (PRIORITY_ORDER[a.priority] || 2);
@@ -359,7 +357,6 @@ function computeProjectAllocation(projectId, teamId) {
 
     const selectionReason = buildSelectionReason(winner, task, alternatives);
 
-    // Mutate running workload & deadline count for subsequent tasks in this pass
     winner.member.current_workload = winner.workloadAfter;
     winner.member.remaining_capacity = winner.remainingCapacity;
     winner.member.open_tasks_count += 1;
@@ -413,20 +410,18 @@ function computeProjectAllocation(projectId, teamId) {
 
 /**
  * Deterministic backend validator for proposed or current assignments.
- * Enforces: capacity cap, team membership, valid active employee, and acyclic dependencies.
  */
-function validateProjectAssignments(projectId, teamId, proposedAssignments = null) {
-  const members = getTeamMemberProfiles(teamId, projectId);
+async function validateProjectAssignments(projectId, teamId, proposedAssignments = null) {
+  const members = await getTeamMemberProfiles(teamId, projectId);
   const memberById = new Map(members.map((m) => [m.id, m]));
-  const tasks = db
-    .prepare(
-      `SELECT t.*, s.sprint_number, ta.employee_id AS current_employee_id
-       FROM tasks t
-       JOIN sprints s ON s.id = t.sprint_id
-       LEFT JOIN task_assignments ta ON ta.task_id = t.id
-       WHERE t.project_id = ?`
-    )
-    .all(projectId);
+  const tasks = await queryAll(
+    `SELECT t.*, s.sprint_number, ta.employee_id AS current_employee_id
+     FROM tasks t
+     JOIN sprints s ON s.id = t.sprint_id
+     LEFT JOIN task_assignments ta ON ta.task_id = t.id
+     WHERE t.project_id = $1`,
+    [projectId]
+  );
 
   const taskById = new Map(tasks.map((t) => [t.id, t]));
   const assignmentMap = new Map();
@@ -450,7 +445,6 @@ function validateProjectAssignments(projectId, teamId, proposedAssignments = nul
     errors.push({ type: 'DEPENDENCY_CYCLE', message: `Circular task dependency detected: ${cw}` });
   }
 
-  // Check dependency ordering across sprints
   const taskByCode = new Map(tasks.map((t) => [t.task_code, t]));
   for (const task of tasks) {
     const deps = safeJsonParse(task.dependency_codes_json, []);
@@ -543,84 +537,82 @@ function validateProjectAssignments(projectId, teamId, proposedAssignments = nul
   };
 }
 
-function persistAllocationResults(projectId, actorId, allocationResult) {
-  db.prepare(`DELETE FROM allocation_explanations WHERE task_id IN (SELECT id FROM tasks WHERE project_id = ?)`).run(projectId);
-  db.prepare(`DELETE FROM task_assignments WHERE task_id IN (SELECT id FROM tasks WHERE project_id = ?)`).run(projectId);
-
-  const insertAssignment = db.prepare(
-    `INSERT INTO task_assignments (task_id, employee_id, assigned_by, assignment_source)
-     VALUES (?, ?, ?, 'AI')`
+async function persistAllocationResults(projectId, actorId, allocationResult) {
+  await query(
+    `DELETE FROM allocation_explanations WHERE task_id IN (SELECT id FROM tasks WHERE project_id = $1)`,
+    [projectId]
   );
-  const insertExplanation = db.prepare(
-    `INSERT INTO allocation_explanations (
-       task_id, employee_id, match_score, skill_score, experience_score, capacity_score,
-       fairness_score, deadline_score, matched_skills_json, missing_skills_json,
-       workload_before, workload_after, remaining_capacity, max_capacity,
-       selection_reason, alternatives_json, validation_warnings_json, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+  await query(
+    `DELETE FROM task_assignments WHERE task_id IN (SELECT id FROM tasks WHERE project_id = $1)`,
+    [projectId]
   );
 
   for (const a of allocationResult.assignments) {
-    insertAssignment.run(a.task_id, a.employee_id, actorId || null);
-    insertExplanation.run(
-      a.task_id,
-      a.employee_id,
-      a.match_score,
-      a.skill_score,
-      a.experience_score,
-      a.capacity_score,
-      a.fairness_score,
-      a.deadline_score,
-      JSON.stringify(a.matched_skills),
-      JSON.stringify(a.missing_skills),
-      a.workload_before,
-      a.workload_after,
-      a.remaining_capacity,
-      a.max_capacity,
-      a.selection_reason,
-      JSON.stringify(a.alternatives),
-      JSON.stringify(a.warnings)
+    await query(
+      `INSERT INTO task_assignments (task_id, employee_id, assigned_by, assignment_source)
+       VALUES ($1, $2, $3, 'AI')`,
+      [a.task_id, a.employee_id, actorId || null]
+    );
+    await query(
+      `INSERT INTO allocation_explanations (
+         task_id, employee_id, match_score, skill_score, experience_score, capacity_score,
+         fairness_score, deadline_score, matched_skills_json, missing_skills_json,
+         workload_before, workload_after, remaining_capacity, max_capacity,
+         selection_reason, alternatives_json, validation_warnings_json, updated_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NOW())`,
+      [
+        a.task_id,
+        a.employee_id,
+        a.match_score,
+        a.skill_score,
+        a.experience_score,
+        a.capacity_score,
+        a.fairness_score,
+        a.deadline_score,
+        JSON.stringify(a.matched_skills),
+        JSON.stringify(a.missing_skills),
+        a.workload_before,
+        a.workload_after,
+        a.remaining_capacity,
+        a.max_capacity,
+        a.selection_reason,
+        JSON.stringify(a.alternatives),
+        JSON.stringify(a.warnings),
+      ]
     );
   }
 
   for (const u of allocationResult.unassigned) {
-    insertExplanation.run(
-      u.task_id,
-      null,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      '[]',
-      '[]',
-      0,
-      0,
-      0,
-      0,
-      u.reason,
-      JSON.stringify(u.alternatives || []),
-      JSON.stringify(u.warnings || [])
+    await query(
+      `INSERT INTO allocation_explanations (
+         task_id, employee_id, match_score, skill_score, experience_score, capacity_score,
+         fairness_score, deadline_score, matched_skills_json, missing_skills_json,
+         workload_before, workload_after, remaining_capacity, max_capacity,
+         selection_reason, alternatives_json, validation_warnings_json, updated_at
+       ) VALUES ($1, NULL, 0, 0, 0, 0, 0, 0, '[]', '[]', 0, 0, 0, 0, $2, $3, $4, NOW())`,
+      [
+        u.task_id,
+        u.reason,
+        JSON.stringify(u.alternatives || []),
+        JSON.stringify(u.warnings || []),
+      ]
     );
   }
 }
 
-function recalculateManualAssignmentExplanation(projectId, teamId, taskId, employeeId) {
-  const members = getTeamMemberProfiles(teamId, projectId);
-  const task = db.prepare(`SELECT * FROM tasks WHERE id = ? AND project_id = ?`).get(taskId, projectId);
+async function recalculateManualAssignmentExplanation(projectId, teamId, taskId, employeeId) {
+  const members = await getTeamMemberProfiles(teamId, projectId);
+  const task = await queryOne(`SELECT * FROM tasks WHERE id = $1 AND project_id = $2`, [taskId, projectId]);
   if (!task) return null;
 
-  // Compute each member's current load inside THIS project excluding this task
-  const projectLoads = db
-    .prepare(
-      `SELECT ta.employee_id, COALESCE(SUM(t.estimated_hours * (1.0 - t.completion_pct / 100.0)), 0) AS proj_hours
-       FROM task_assignments ta
-       JOIN tasks t ON t.id = ta.task_id
-       WHERE t.project_id = ? AND t.id != ? AND t.status != 'COMPLETED'
-       GROUP BY ta.employee_id`
-    )
-    .all(projectId, taskId);
+  const projectLoads = await queryAll(
+    `SELECT ta.employee_id, COALESCE(SUM(t.estimated_hours * (1.0 - t.completion_pct / 100.0)), 0) AS proj_hours
+     FROM task_assignments ta
+     JOIN tasks t ON t.id = ta.task_id
+     WHERE t.project_id = $1 AND t.id != $2 AND t.status != 'COMPLETED'
+     GROUP BY ta.employee_id`,
+    [projectId, taskId]
+  );
   const projLoadMap = new Map(projectLoads.map((r) => [r.employee_id, Number(r.proj_hours) || 0]));
 
   for (const m of members) {
@@ -655,49 +647,50 @@ function recalculateManualAssignmentExplanation(projectId, teamId, taskId, emplo
     scored.matchedSkills.length ? ` (${scored.matchedSkills.join(', ')})` : ''
   }; workload ${scored.workloadBefore}h -> ${scored.workloadAfter}h of ${scored.maxCapacity}h (${scored.remainingCapacity}h remaining).`;
 
-  db.prepare(
+  await query(
     `INSERT INTO allocation_explanations (
        task_id, employee_id, match_score, skill_score, experience_score, capacity_score,
        fairness_score, deadline_score, matched_skills_json, missing_skills_json,
        workload_before, workload_after, remaining_capacity, max_capacity,
        selection_reason, alternatives_json, validation_warnings_json, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NOW())
      ON CONFLICT(task_id) DO UPDATE SET
-       employee_id = excluded.employee_id,
-       match_score = excluded.match_score,
-       skill_score = excluded.skill_score,
-       experience_score = excluded.experience_score,
-       capacity_score = excluded.capacity_score,
-       fairness_score = excluded.fairness_score,
-       deadline_score = excluded.deadline_score,
-       matched_skills_json = excluded.matched_skills_json,
-       missing_skills_json = excluded.missing_skills_json,
-       workload_before = excluded.workload_before,
-       workload_after = excluded.workload_after,
-       remaining_capacity = excluded.remaining_capacity,
-       max_capacity = excluded.max_capacity,
-       selection_reason = excluded.selection_reason,
-       alternatives_json = excluded.alternatives_json,
-       validation_warnings_json = excluded.validation_warnings_json,
-       updated_at = datetime('now')`
-  ).run(
-    taskId,
-    employeeId,
-    scored.totalScore,
-    scored.skillScore,
-    scored.experienceScore,
-    scored.capacityScore,
-    scored.fairnessScore,
-    scored.deadlineScore,
-    JSON.stringify(scored.matchedSkills),
-    JSON.stringify(scored.missingSkills),
-    scored.workloadBefore,
-    scored.workloadAfter,
-    scored.remainingCapacity,
-    scored.maxCapacity,
-    reason,
-    JSON.stringify(alternatives),
-    JSON.stringify(warnings)
+       employee_id = EXCLUDED.employee_id,
+       match_score = EXCLUDED.match_score,
+       skill_score = EXCLUDED.skill_score,
+       experience_score = EXCLUDED.experience_score,
+       capacity_score = EXCLUDED.capacity_score,
+       fairness_score = EXCLUDED.fairness_score,
+       deadline_score = EXCLUDED.deadline_score,
+       matched_skills_json = EXCLUDED.matched_skills_json,
+       missing_skills_json = EXCLUDED.missing_skills_json,
+       workload_before = EXCLUDED.workload_before,
+       workload_after = EXCLUDED.workload_after,
+       remaining_capacity = EXCLUDED.remaining_capacity,
+       max_capacity = EXCLUDED.max_capacity,
+       selection_reason = EXCLUDED.selection_reason,
+       alternatives_json = EXCLUDED.alternatives_json,
+       validation_warnings_json = EXCLUDED.validation_warnings_json,
+       updated_at = NOW()`,
+    [
+      taskId,
+      employeeId,
+      scored.totalScore,
+      scored.skillScore,
+      scored.experienceScore,
+      scored.capacityScore,
+      scored.fairnessScore,
+      scored.deadlineScore,
+      JSON.stringify(scored.matchedSkills),
+      JSON.stringify(scored.missingSkills),
+      scored.workloadBefore,
+      scored.workloadAfter,
+      scored.remainingCapacity,
+      scored.maxCapacity,
+      reason,
+      JSON.stringify(alternatives),
+      JSON.stringify(warnings),
+    ]
   );
 
   return { scored, warnings, reason, alternatives };

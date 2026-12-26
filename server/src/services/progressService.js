@@ -1,4 +1,4 @@
-const { db } = require('../db/connection');
+const { query, queryOne, queryAll } = require('../db/connection');
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -8,14 +8,15 @@ function todayIso() {
  * Recalculate task delay flag, sprint completion/status/delay, and project completion/status/delay.
  * Uses effort-weighted (estimated_hours) completion percentages for accurate executive metrics.
  */
-function recalculateProjectMetrics(projectId) {
+async function recalculateProjectMetrics(projectId) {
   const today = todayIso();
-  const project = db.prepare(`SELECT * FROM projects WHERE id = ?`).get(projectId);
+  const project = await queryOne(`SELECT * FROM projects WHERE id = $1`, [projectId]);
   if (!project) return null;
 
-  const sprints = db
-    .prepare(`SELECT * FROM sprints WHERE project_id = ? ORDER BY sprint_number ASC`)
-    .all(projectId);
+  const sprints = await queryAll(
+    `SELECT * FROM sprints WHERE project_id = $1 ORDER BY sprint_number ASC`,
+    [projectId]
+  );
 
   let totalWeight = 0;
   let weightedCompletion = 0;
@@ -23,7 +24,7 @@ function recalculateProjectMetrics(projectId) {
   let allSprintsCompleted = sprints.length > 0;
 
   for (const sprint of sprints) {
-    const tasks = db.prepare(`SELECT * FROM tasks WHERE sprint_id = ?`).all(sprint.id);
+    const tasks = await queryAll(`SELECT * FROM tasks WHERE sprint_id = $1`, [sprint.id]);
 
     let sprintWeight = 0;
     let sprintWeighted = 0;
@@ -34,11 +35,11 @@ function recalculateProjectMetrics(projectId) {
     for (const task of tasks) {
       const dueDate = task.due_date || sprint.end_date;
       const isDelayed = task.status !== 'COMPLETED' && dueDate && dueDate < today ? 1 : 0;
-      if (isDelayed !== task.is_delayed) {
-        db.prepare(`UPDATE tasks SET is_delayed = ?, updated_at = datetime('now') WHERE id = ?`).run(
+      if (isDelayed !== Number(task.is_delayed)) {
+        await query(`UPDATE tasks SET is_delayed = $1, updated_at = NOW() WHERE id = $2`, [
           isDelayed,
-          task.id
-        );
+          task.id,
+        ]);
       }
 
       const w = Number(task.estimated_hours) > 0 ? Number(task.estimated_hours) : 1;
@@ -73,11 +74,12 @@ function recalculateProjectMetrics(projectId) {
     if (sprintDelayedFlag) anySprintDelayed = true;
     if (sprintStatus !== 'COMPLETED') allSprintsCompleted = false;
 
-    db.prepare(
+    await query(
       `UPDATE sprints
-       SET completion_pct = ?, status = ?, is_delayed = ?, updated_at = datetime('now')
-       WHERE id = ?`
-    ).run(sprintPct, sprintStatus, sprintDelayedFlag, sprint.id);
+       SET completion_pct = $1, status = $2, is_delayed = $3, updated_at = NOW()
+       WHERE id = $4`,
+      [sprintPct, sprintStatus, sprintDelayedFlag, sprint.id]
+    );
   }
 
   const projectPct = totalWeight > 0 ? Math.round((weightedCompletion / totalWeight) * 10) / 10 : 0;
@@ -97,21 +99,22 @@ function recalculateProjectMetrics(projectId) {
     }
   }
 
-  db.prepare(
+  await query(
     `UPDATE projects
-     SET completion_pct = ?, status = ?, is_delayed = ?, updated_at = datetime('now')
-     WHERE id = ?`
-  ).run(projectPct, projectStatus, projectDelayedFlag, projectId);
+     SET completion_pct = $1, status = $2, is_delayed = $3, updated_at = NOW()
+     WHERE id = $4`,
+    [projectPct, projectStatus, projectDelayedFlag, projectId]
+  );
 
-  return db.prepare(`SELECT * FROM projects WHERE id = ?`).get(projectId);
+  return queryOne(`SELECT * FROM projects WHERE id = $1`, [projectId]);
 }
 
-function refreshAllActiveProjectMetrics() {
-  const projects = db
-    .prepare(`SELECT id FROM projects WHERE status IN ('ACTIVE', 'DELAYED', 'COMPLETED')`)
-    .all();
+async function refreshAllActiveProjectMetrics() {
+  const projects = await queryAll(
+    `SELECT id FROM projects WHERE status IN ('ACTIVE', 'DELAYED', 'COMPLETED')`
+  );
   for (const p of projects) {
-    recalculateProjectMetrics(p.id);
+    await recalculateProjectMetrics(p.id);
   }
 }
 
