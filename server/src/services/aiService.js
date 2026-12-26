@@ -587,7 +587,7 @@ function resolveAutoProvider() {
   if (/gemini/i.test(model) || key.startsWith('AIza')) return 'gemini';
   if (key.startsWith('gsk_') || /groq\.com/i.test(baseUrl)) return 'groq';
   if (key.startsWith('sk-') || key) return 'openai';
-  if (baseUrl && !/localhost|127\.0\.0\.1/i.test(baseUrl)) return 'ollama';
+  if (baseUrl && !/localhost|127\.0\.0\.1|api\.openai\.com|api\.groq\.com/i.test(baseUrl)) return 'ollama';
   return 'local';
 }
 
@@ -616,9 +616,12 @@ async function callOllama(prompt) {
 
 async function callOpenAICompatible(prompt, { defaultBaseUrl, defaultModel, label }) {
   if (!config.llm.apiKey) throw new Error(`LLM_API_KEY is not configured for ${label} provider.`);
-  const baseUrl = config.llm.baseUrl.includes('11434')
-    ? defaultBaseUrl
-    : config.llm.baseUrl;
+  const baseUrl =
+    !config.llm.baseUrl ||
+    config.llm.baseUrl.includes('11434') ||
+    (label === 'Groq' && /api\.openai\.com/i.test(config.llm.baseUrl))
+      ? defaultBaseUrl
+      : config.llm.baseUrl;
   const model =
     config.llm.model && !/^llama3\.1$/i.test(config.llm.model)
       ? config.llm.model

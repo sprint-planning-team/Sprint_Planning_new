@@ -18,6 +18,10 @@ services:
       - key: CORS_ORIGIN
         sync: false
       - key: LLM_PROVIDER
-        value: auto
+        value: openai
+      - key: LLM_BASE_URL
+        value: https://api.openai.com/v1
+      - key: LLM_MODEL
+        value: gpt-4o-mini
       - key: LLM_API_KEY
         sync: false

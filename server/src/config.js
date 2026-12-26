@@ -20,9 +20,9 @@ const config = {
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
   llm: {
     provider: (process.env.LLM_PROVIDER || 'auto').toLowerCase(),
-    baseUrl: (process.env.LLM_BASE_URL || 'http://localhost:11434').replace(/\/$/, ''),
-    model: process.env.LLM_MODEL || 'llama3.1',
-    apiKey: process.env.LLM_API_KEY || '',
+    baseUrl: (process.env.LLM_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, ''),
+    model: process.env.LLM_MODEL || 'gpt-4o-mini',
+    apiKey: process.env.LLM_API_KEY || process.env.OPENAI_API_KEY || '',
     timeoutMs: Number(process.env.LLM_TIMEOUT_MS) || 45000,
   },
 };
