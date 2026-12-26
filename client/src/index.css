@@ -186,36 +186,36 @@
 }
 
 .animate-hero-kenburns {
-  animation: heroKenBurns 20s ease-in-out infinite;
+  animation: heroKenBurns 32s ease-in-out infinite;
   will-change: transform;
 }
 
 .animate-holo-scan {
-  animation: holoScan 4.8s linear infinite;
+  animation: holoScan 9s linear infinite;
 }
 
 .animate-holo-pulse {
-  animation: holoPulse 3.6s ease-in-out infinite;
+  animation: holoPulse 6s ease-in-out infinite;
 }
 
 .animate-holo-float {
-  animation: holoFloat 4.8s ease-in infinite;
+  animation: holoFloat 7.5s ease-in infinite;
 }
 
 .animate-spin-slow {
-  animation: spinSlow 24s linear infinite;
+  animation: spinSlow 42s linear infinite;
 }
 
 .animate-spin-slow-reverse {
-  animation: spinSlowReverse 18s linear infinite;
+  animation: spinSlowReverse 32s linear infinite;
 }
 
 .animate-holo-flicker {
-  animation: holoFlicker 7s ease-in-out infinite;
+  animation: holoFlicker 10s ease-in-out infinite;
 }
 
 .animate-reel-progress {
-  animation: reelProgress 3.6s linear forwards;
+  animation: reelProgress 8s linear forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -165,207 +165,109 @@ const HOLO_PARTICLES = [
   { left: '64%', bottom: '27%', delay: '3.2s', size: 'w-1 h-1', color: 'bg-cyan-200' },
 ];
 
-function HologramVideoShowcase() {
-  const [playing, setPlaying] = useState(true);
-  const [sceneIdx, setSceneIdx] = useState(0);
-
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setInterval(() => {
-      setSceneIdx((prev) => (prev + 1) % REEL_SCENES.length);
-    }, 3600);
-    return () => clearInterval(timer);
-  }, [playing]);
-
-  const scene = REEL_SCENES[sceneIdx];
+function HologramBackground({ playing }) {
   const pauseStyle = { animationPlayState: playing ? 'running' : 'paused' };
 
   return (
-    <div className="rounded-[28px] bg-[#061119] border border-cyan-400/25 p-2.5 sm:p-3 shadow-[0_24px_60px_-15px_rgba(0,180,220,0.22),0_20px_50px_-20px_rgba(0,0,0,0.65)]">
-      <div className="relative aspect-[16/10] w-full rounded-[20px] overflow-hidden bg-[#061119]">
-        {/* Animated cinematic Ken Burns layer */}
-        <img
-          src="/hero-cyan-hud.jpg"
-          alt="Engineers interacting with a transparent glowing cyan wireframe AI hologram HUD"
-          className="absolute inset-0 w-full h-full object-cover object-center animate-hero-kenburns select-none"
-          style={pauseStyle}
-        />
+    <div className="pointer-events-none absolute inset-0 overflow-hidden bg-[#040C12]">
+      {/* Full-bleed animated cyan wireframe hologram backdrop */}
+      <img
+        src="/hero-cyan-hud.jpg"
+        alt=""
+        aria-hidden="true"
+        className="absolute inset-0 w-full h-full object-cover object-center lg:object-[68%_center] animate-hero-kenburns select-none opacity-85"
+        style={pauseStyle}
+      />
 
-        {/* Rotating translucent SVG HUD reticle rings over the glass core */}
-        <div
-          className="pointer-events-none absolute inset-0 flex items-center justify-center animate-holo-flicker"
-          style={pauseStyle}
+      {/* Counter-rotating glowing cyan & gold SVG HUD rings */}
+      <div
+        className="absolute inset-0 flex items-center justify-center lg:justify-end lg:pr-[10%] animate-holo-flicker"
+        style={pauseStyle}
+      >
+        <svg
+          viewBox="0 0 240 240"
+          className="w-[340px] sm:w-[460px] lg:w-[540px] aspect-square mix-blend-screen opacity-55 drop-shadow-[0_0_16px_rgba(34,211,238,0.55)]"
         >
-          <svg
-            viewBox="0 0 240 240"
-            className="w-[42%] max-w-[230px] aspect-square -translate-y-[2%] mix-blend-screen opacity-75 drop-shadow-[0_0_12px_rgba(34,211,238,0.65)]"
-          >
-            <g className="origin-center animate-spin-slow" style={pauseStyle}>
-              <circle
-                cx="120"
-                cy="120"
-                r="98"
-                fill="none"
-                stroke="#67E8F9"
-                strokeWidth="1"
-                strokeDasharray="18 10 4 10"
-                strokeOpacity="0.65"
-              />
-              <circle
-                cx="120"
-                cy="120"
-                r="82"
-                fill="none"
-                stroke="#FDE68A"
-                strokeWidth="1.2"
-                strokeDasharray="36 62 18 48"
-                strokeOpacity="0.55"
-              />
-            </g>
-            <g className="origin-center animate-spin-slow-reverse" style={pauseStyle}>
-              <circle
-                cx="120"
-                cy="120"
-                r="62"
-                fill="none"
-                stroke="#22D3EE"
-                strokeWidth="1.5"
-                strokeDasharray="14 8 3 8"
-                strokeOpacity="0.8"
-              />
-              <circle
-                cx="120"
-                cy="120"
-                r="38"
-                fill="none"
-                stroke="#A5F3FC"
-                strokeWidth="1"
-                strokeDasharray="6 6"
-                strokeOpacity="0.7"
-              />
-            </g>
-          </svg>
-        </div>
+          <g className="origin-center animate-spin-slow" style={pauseStyle}>
+            <circle
+              cx="120"
+              cy="120"
+              r="102"
+              fill="none"
+              stroke="#67E8F9"
+              strokeWidth="0.9"
+              strokeDasharray="18 10 4 10"
+              strokeOpacity="0.6"
+            />
+            <circle
+              cx="120"
+              cy="120"
+              r="84"
+              fill="none"
+              stroke="#FDE68A"
+              strokeWidth="1"
+              strokeDasharray="36 62 18 48"
+              strokeOpacity="0.5"
+            />
+          </g>
+          <g className="origin-center animate-spin-slow-reverse" style={pauseStyle}>
+            <circle
+              cx="120"
+              cy="120"
+              r="64"
+              fill="none"
+              stroke="#22D3EE"
+              strokeWidth="1.2"
+              strokeDasharray="14 8 3 8"
+              strokeOpacity="0.7"
+            />
+            <circle
+              cx="120"
+              cy="120"
+              r="40"
+              fill="none"
+              stroke="#A5F3FC"
+              strokeWidth="0.9"
+              strokeDasharray="6 6"
+              strokeOpacity="0.6"
+            />
+          </g>
+        </svg>
+      </div>
 
-        {/* Ambient cyan glow pulsing over center projection */}
+      {/* Subtle pulsing cyan core glow */}
+      <div
+        className="absolute right-[8%] top-[18%] w-[520px] h-[520px] rounded-full bg-[radial-gradient(circle,rgba(34,211,238,0.22)_0%,rgba(253,230,138,0.06)_48%,transparent_72%)] mix-blend-screen animate-holo-pulse"
+        style={pauseStyle}
+      />
+
+      {/* Slow sweeping cyan holographic scanline */}
+      <div className="absolute inset-0 overflow-hidden">
         <div
-          className="pointer-events-none absolute left-[24%] top-[18%] w-[52%] h-[56%] rounded-full bg-[radial-gradient(circle,rgba(34,211,238,0.28)_0%,rgba(253,230,138,0.08)_46%,transparent_72%)] mix-blend-screen animate-holo-pulse"
+          className="w-full h-28 bg-[linear-gradient(to_bottom,transparent,rgba(34,211,238,0.12),rgba(165,243,252,0.18),transparent)] animate-holo-scan"
           style={pauseStyle}
         />
-
-        {/* Cyan holographic laser scanline sweep */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div
-            className="w-full h-24 bg-[linear-gradient(to_bottom,transparent,rgba(34,211,238,0.16),rgba(165,243,252,0.22),transparent)] animate-holo-scan"
-            style={pauseStyle}
-          />
-        </div>
-
-        {/* Subtle glowing blueprint corner brackets */}
-        <div className="pointer-events-none absolute inset-2.5">
-          <span className="absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 border-cyan-300/60 rounded-tl-md" />
-          <span className="absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 border-cyan-300/60 rounded-tr-md" />
-          <span className="absolute bottom-0 left-0 w-4 h-4 border-b-2 border-l-2 border-cyan-300/40 rounded-bl-md" />
-          <span className="absolute bottom-0 right-0 w-4 h-4 border-b-2 border-r-2 border-cyan-300/40 rounded-br-md" />
-        </div>
-
-        {/* Floating ambient cyan/amber particles */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          {HOLO_PARTICLES.map((p, i) => (
-            <span
-              key={i}
-              className={`absolute rounded-full ${p.size} ${p.color} shadow-[0_0_8px_rgba(34,211,238,0.9)] animate-holo-float`}
-              style={{
-                left: p.left,
-                bottom: p.bottom,
-                animationDelay: p.delay,
-                ...pauseStyle,
-              }}
-            />
-          ))}
-        </div>
-
-        {/* Soft edge vignette for crisp HUD legibility */}
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(6,17,25,0.6)_0%,transparent_28%,transparent_58%,rgba(6,17,25,0.9)_100%)]" />
-
-        {/* Top HUD Bar */}
-        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#06131C]/75 backdrop-blur-md border border-cyan-300/30 text-[10px] font-semibold text-cyan-100">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                playing
-                  ? 'bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.95)] animate-pulse'
-                  : 'bg-[#89817B]'
-              }`}
-            />
-            <span>{playing ? 'HOLOGRAM LIVE · AI SYSTEM' : 'PAUSED'}</span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#06131C]/75 backdrop-blur-md border border-cyan-300/25 text-[10px] font-semibold text-cyan-50">
-              <Cpu className="w-3 h-3 text-amber-300" />
-              groq:openai/gpt-oss-120b
-            </span>
-            <button
-              type="button"
-              onClick={() => setPlaying((p) => !p)}
-              className="w-7 h-7 rounded-full bg-[#06131C]/80 backdrop-blur-md border border-cyan-300/35 text-cyan-100 flex items-center justify-center hover:bg-cyan-400 hover:text-[#061119] hover:border-cyan-300 transition-colors"
-              aria-label={playing ? 'Pause hologram animation' : 'Play hologram animation'}
-              title={playing ? 'Pause animation' : 'Play animation'}
-            >
-              {playing ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3 ml-0.5" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Bottom Animated Reel Overlay */}
-        <div className="absolute bottom-3 left-3 right-3 rounded-2xl bg-[#06131C]/80 backdrop-blur-md border border-cyan-300/25 p-3.5 overflow-hidden">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 mb-0.5">
-                <span className="text-[10px] font-mono font-bold text-cyan-300">
-                  {scene.code}
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-cyan-400/15 border border-cyan-300/25 text-amber-200 text-[9px] font-bold uppercase tracking-wider">
-                  {scene.badge}
-                </span>
-              </div>
-              <p className="text-xs sm:text-[13px] font-bold font-display text-white truncate">
-                {scene.title}
-              </p>
-              <p className="text-[11px] text-cyan-100/75 truncate">{scene.detail}</p>
-            </div>
-
-            {/* Scene selector dots */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              {REEL_SCENES.map((s, idx) => (
-                <button
-                  key={s.code}
-                  type="button"
-                  onClick={() => setSceneIdx(idx)}
-                  aria-label={`Show scene ${idx + 1}: ${s.title}`}
-                  className={`h-1.5 rounded-full transition-all ${
-                    idx === sceneIdx
-                      ? 'w-5 bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.8)]'
-                      : 'w-1.5 bg-cyan-100/30 hover:bg-cyan-100/60'
-                  }`}
-                />
-              ))}
-            </div>
-          </div>
-
-          {/* Looping progress scrubber */}
-          <div className="mt-2.5 h-[2px] w-full rounded-full bg-cyan-100/15 overflow-hidden">
-            <div
-              key={`${sceneIdx}-${playing}`}
-              className={`h-full rounded-full bg-gradient-to-r from-cyan-400 via-cyan-200 to-amber-300 ${
-                playing ? 'animate-reel-progress' : ''
-              }`}
-              style={!playing ? { width: '50%' } : undefined}
-            />
-          </div>
-        </div>
       </div>
+
+      {/* Floating ambient cyan/amber particles */}
+      <div className="absolute inset-0 overflow-hidden">
+        {HOLO_PARTICLES.map((p, i) => (
+          <span
+            key={i}
+            className={`absolute rounded-full ${p.size} ${p.color} shadow-[0_0_8px_rgba(34,211,238,0.9)] animate-holo-float`}
+            style={{
+              left: p.left,
+              bottom: p.bottom,
+              animationDelay: p.delay,
+              ...pauseStyle,
+            }}
+          />
+        ))}
+      </div>
+
+      {/* Directional dark scrim so text on the left is ultra-crisp while hologram shines on the right */}
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(4,12,18,0.92)_0%,rgba(4,12,18,0.74)_48%,rgba(4,12,18,0.42)_100%)]" />
+      <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(4,12,18,0.55)_0%,transparent_22%,transparent_72%,rgba(4,12,18,0.92)_100%)]" />
     </div>
   );
 }
@@ -374,40 +276,51 @@ export default function LandingPage() {
   const { user, loading } = useAuth();
   const [activeRoleId, setActiveRoleId] = useState('TEAM_LEADER');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [playing, setPlaying] = useState(true);
+  const [sceneIdx, setSceneIdx] = useState(0);
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setInterval(() => {
+      setSceneIdx((prev) => (prev + 1) % REEL_SCENES.length);
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [playing]);
 
   const activeRole = ROLE_TABS.find((r) => r.id === activeRoleId) || ROLE_TABS[1];
   const dashboardPath = user ? roleHomePath(user.role) : '/login';
+  const scene = REEL_SCENES[sceneIdx];
 
   return (
     <div className="min-h-screen bg-[#F1E7E1] text-[#55514D] flex flex-col">
-      {/* Sticky Warm Glass Navbar */}
-      <header className="sticky top-0 z-30 bg-[#F1E7E1]/85 backdrop-blur-md border-b border-[#E9DCD5]">
+      {/* Sticky Dark Glass Navbar blending with the Hologram Hero */}
+      <header className="sticky top-0 z-30 bg-[#040C12]/85 backdrop-blur-md border-b border-cyan-300/15">
         <div className="max-w-[1240px] mx-auto px-5 sm:px-8 h-[72px] flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
             <div className="w-9 h-9 rounded-xl bg-[#F27645] flex items-center justify-center text-white shadow-pill">
               <Zap className="w-4 h-4 fill-current" />
             </div>
             <div>
-              <p className="text-[16px] font-extrabold font-display text-[#242321] leading-none tracking-tight">
+              <p className="text-[16px] font-extrabold font-display text-white leading-none tracking-tight">
                 SprintIQ
               </p>
-              <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#89817B] mt-0.5">
+              <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-cyan-200/70 mt-0.5">
                 AI Sprint Platform
               </p>
             </div>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-7 text-[13px] font-medium text-[#55514D]">
-            <a href="#features" className="hover:text-[#242321] transition-colors">
+          <nav className="hidden md:flex items-center gap-7 text-[13px] font-medium text-cyan-50/80">
+            <a href="#features" className="hover:text-cyan-200 transition-colors">
               Features
             </a>
-            <a href="#how-it-works" className="hover:text-[#242321] transition-colors">
+            <a href="#how-it-works" className="hover:text-cyan-200 transition-colors">
               How It Works
             </a>
-            <a href="#roles" className="hover:text-[#242321] transition-colors">
+            <a href="#roles" className="hover:text-cyan-200 transition-colors">
               Roles
             </a>
-            <a href="#stack" className="hover:text-[#242321] transition-colors">
+            <a href="#stack" className="hover:text-cyan-200 transition-colors">
               Architecture
             </a>
           </nav>
@@ -420,7 +333,10 @@ export default function LandingPage() {
               </Link>
             ) : (
               <>
-                <Link to="/login" className="btn-secondary px-4 py-2">
+                <Link
+                  to="/login"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white/10 border border-cyan-200/25 text-white text-sm font-medium hover:bg-white/15 transition-all"
+                >
                   Sign In
                 </Link>
                 <Link to="/login?mode=signup" className="btn-primary px-5 py-2">
@@ -434,7 +350,7 @@ export default function LandingPage() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
-            className="md:hidden p-2 rounded-full bg-[#FCF8F4] border border-[#E9DCD5] text-[#242321]"
+            className="md:hidden p-2 rounded-full bg-white/10 border border-cyan-300/25 text-cyan-100"
             aria-label="Toggle navigation menu"
           >
             {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -443,8 +359,8 @@ export default function LandingPage() {
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-[#E9DCD5] bg-[#FCF8F4] px-5 py-4 space-y-3">
-            <div className="flex flex-col gap-2 text-sm font-medium text-[#242321]">
+          <div className="md:hidden border-t border-cyan-300/15 bg-[#061119] px-5 py-4 space-y-3">
+            <div className="flex flex-col gap-2 text-sm font-medium text-cyan-50">
               <a href="#features" onClick={() => setMobileMenuOpen(false)} className="py-1.5">
                 Features
               </a>
@@ -458,7 +374,7 @@ export default function LandingPage() {
                 Architecture
               </a>
             </div>
-            <div className="pt-3 border-t border-[#E9DCD5] flex flex-col gap-2">
+            <div className="pt-3 border-t border-cyan-300/15 flex flex-col gap-2">
               {!loading && user ? (
                 <Link to={dashboardPath} className="btn-primary w-full">
                   Open Dashboard
@@ -466,7 +382,10 @@ export default function LandingPage() {
                 </Link>
               ) : (
                 <>
-                  <Link to="/login" className="btn-secondary w-full">
+                  <Link
+                    to="/login"
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white/10 border border-cyan-200/25 text-white text-sm font-medium w-full"
+                  >
                     Sign In
                   </Link>
                   <Link to="/login?mode=signup" className="btn-primary w-full">
@@ -481,23 +400,52 @@ export default function LandingPage() {
       </header>
 
       <main className="flex-1">
-        {/* Hero Section */}
-        <section className="relative overflow-hidden">
-          <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_80%_20%,rgba(242,118,69,0.12),transparent_42%),radial-gradient(circle_at_12%_80%,rgba(181,141,209,0.10),transparent_40%)]" />
-          <div className="relative max-w-[1240px] mx-auto px-5 sm:px-8 pt-14 pb-16 lg:pt-20 lg:pb-24 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            {/* Left Copy */}
-            <div className="lg:col-span-6 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FCF8F4] border border-[#E9DCD5] text-[11px] font-semibold text-[#242321] shadow-card">
-                <span className="w-2 h-2 rounded-full bg-[#F27645] animate-pulse" />
-                <span>AI-Powered Sprint Planning &amp; Capacity Allocation</span>
-              </div>
+        {/* Full-Bleed Animated Cyan Wireframe Hologram Hero */}
+        <section className="relative overflow-hidden min-h-[640px] lg:min-h-[700px] flex flex-col justify-between">
+          <HologramBackground playing={playing} />
 
-              <h1 className="text-[38px] sm:text-[48px] lg:text-[54px] font-extrabold font-display text-[#242321] leading-[1.08] tracking-[-0.025em]">
+          {/* Top subtle HUD status strip inside hero */}
+          <div className="relative z-10 max-w-[1240px] w-full mx-auto px-5 sm:px-8 pt-7 flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#06131C]/70 backdrop-blur-md border border-cyan-300/30 text-[10px] sm:text-[11px] font-semibold text-cyan-100">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  playing
+                    ? 'bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.95)] animate-pulse'
+                    : 'bg-[#89817B]'
+                }`}
+              />
+              <span>{playing ? 'HOLOGRAM LIVE · AI SYSTEM' : 'PAUSED'}</span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#06131C]/70 backdrop-blur-md border border-cyan-300/25 text-[10px] sm:text-[11px] font-semibold text-cyan-50">
+                <Cpu className="w-3.5 h-3.5 text-amber-300" />
+                groq:openai/gpt-oss-120b
+              </span>
+              <button
+                type="button"
+                onClick={() => setPlaying((p) => !p)}
+                className="w-8 h-8 rounded-full bg-[#06131C]/75 backdrop-blur-md border border-cyan-300/35 text-cyan-100 flex items-center justify-center hover:bg-cyan-400 hover:text-[#061119] hover:border-cyan-300 transition-colors"
+                aria-label={playing ? 'Pause hologram animation' : 'Play hologram animation'}
+                title={playing ? 'Pause animation' : 'Play animation'}
+              >
+                {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Main Hero Copy over the Hologram Backdrop */}
+          <div className="relative z-10 max-w-[1240px] w-full mx-auto px-5 sm:px-8 py-12 lg:py-16">
+            <div className="max-w-2xl space-y-6">
+              <h1 className="text-[40px] sm:text-[52px] lg:text-[60px] font-extrabold font-display text-white leading-[1.06] tracking-[-0.025em] drop-shadow-[0_2px_20px_rgba(0,0,0,0.45)]">
                 Turn project abstracts into{' '}
-                <span className="text-[#F27645]">balanced sprints</span> in seconds.
+                <span className="bg-gradient-to-r from-cyan-300 via-sky-200 to-amber-200 bg-clip-text text-transparent">
+                  balanced sprints
+                </span>{' '}
+                in seconds.
               </h1>
 
-              <p className="text-[15px] sm:text-base text-[#55514D] leading-relaxed max-w-xl">
+              <p className="text-[15px] sm:text-base lg:text-[17px] text-cyan-50/85 leading-relaxed max-w-xl">
                 Upload a PDF or paste your project scope. SprintIQ uses live LLMs to build editable, multi-sprint roadmaps, assigns work fairly within real employee capacity, and syncs progress across every role in real time.
               </p>
 
@@ -513,39 +461,87 @@ export default function LandingPage() {
                       Start Planning Free
                       <ArrowRight className="w-4 h-4" />
                     </Link>
-                    <Link to="/login" className="btn-secondary px-6 py-3 text-[15px]">
+                    <Link
+                      to="/login"
+                      className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#06131C]/70 backdrop-blur-md border border-cyan-300/35 text-white text-[15px] font-semibold hover:bg-cyan-400/15 hover:border-cyan-200/60 transition-all"
+                    >
                       Sign In
                     </Link>
                   </>
                 )}
                 <a
                   href="#how-it-works"
-                  className="inline-flex items-center gap-1 px-2 py-2 text-sm font-semibold text-[#55514D] hover:text-[#F27645] transition-colors"
+                  className="inline-flex items-center gap-1 px-2 py-2 text-sm font-semibold text-cyan-200 hover:text-white transition-colors"
                 >
                   See how it works
                   <ChevronRight className="w-4 h-4" />
                 </a>
               </div>
 
-              <div className="pt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#89817B]">
+              <div className="pt-2 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-cyan-100/75">
                 <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#78AD83]" />
+                  <CheckCircle2 className="w-4 h-4 text-cyan-300" />
                   Live LLM + NLP fallback
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#78AD83]" />
+                  <CheckCircle2 className="w-4 h-4 text-cyan-300" />
                   Zero over-allocation checks
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#78AD83]" />
+                  <CheckCircle2 className="w-4 h-4 text-cyan-300" />
                   WebSocket live updates
                 </span>
               </div>
             </div>
+          </div>
 
-            {/* Right Animated AI Hologram Showcase */}
-            <div className="lg:col-span-6">
-              <HologramVideoShowcase />
+          {/* Bottom Full-Width Animated HUD Reel Bar (slow 8s cycle) */}
+          <div className="relative z-10 max-w-[1240px] w-full mx-auto px-5 sm:px-8 pb-8">
+            <div className="rounded-2xl bg-[#06131C]/75 backdrop-blur-md border border-cyan-300/25 px-5 py-4 overflow-hidden shadow-[0_12px_40px_-10px_rgba(0,180,220,0.2)]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-[11px] font-mono font-bold text-cyan-300">
+                      {scene.code}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-cyan-400/15 border border-cyan-300/25 text-amber-200 text-[10px] font-bold uppercase tracking-wider">
+                      {scene.badge}
+                    </span>
+                  </div>
+                  <p className="text-sm sm:text-[15px] font-bold font-display text-white">
+                    {scene.title}
+                  </p>
+                  <p className="text-xs text-cyan-100/80">{scene.detail}</p>
+                </div>
+
+                {/* Clickable scene selector pills */}
+                <div className="flex items-center gap-2 shrink-0">
+                  {REEL_SCENES.map((s, idx) => (
+                    <button
+                      key={s.code}
+                      type="button"
+                      onClick={() => setSceneIdx(idx)}
+                      aria-label={`Show scene ${idx + 1}: ${s.title}`}
+                      className={`h-2 rounded-full transition-all duration-300 ${
+                        idx === sceneIdx
+                          ? 'w-7 bg-cyan-300 shadow-[0_0_10px_rgba(103,232,249,0.85)]'
+                          : 'w-2 bg-cyan-100/30 hover:bg-cyan-100/60'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Slow 8-second looping progress scrubber */}
+              <div className="mt-3 h-[2px] w-full rounded-full bg-cyan-100/15 overflow-hidden">
+                <div
+                  key={`${sceneIdx}-${playing}`}
+                  className={`h-full rounded-full bg-gradient-to-r from-cyan-400 via-cyan-200 to-amber-300 ${
+                    playing ? 'animate-reel-progress' : ''
+                  }`}
+                  style={!playing ? { width: '50%' } : undefined}
+                />
+              </div>
             </div>
           </div>
         </section>
