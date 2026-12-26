@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Sparkles,
@@ -28,6 +28,38 @@ import {
 } from '../components/ui';
 import { api } from '../api/client';
 import { useSync } from '../context/SyncContext';
+
+function AutoTextarea({ value, className = '', ...props }) {
+  const ref = useRef(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+
+  useEffect(() => {
+    const onResize = () => {
+      const el = ref.current;
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      className={`${className} resize-none overflow-hidden leading-relaxed`}
+      {...props}
+    />
+  );
+}
 
 function defaultDate(offsetDays) {
   const d = new Date();
@@ -656,39 +688,41 @@ export default function CreateProjectWizard() {
               <div className="space-y-5">
                 {editableSprints.map((sp, sIdx) => (
                   <div key={sp.id || sIdx} className="card p-5 space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pb-4 border-b border-[#E9DCD5]">
-                      <div className="md:col-span-4">
-                        <label className="label">Sprint {sIdx + 1} Name</label>
-                        <input
-                          className="input font-semibold"
-                          value={sp.name}
-                          onChange={(e) => updateSprintField(sIdx, 'name', e.target.value)}
-                        />
+                    <div className="space-y-3 pb-4 border-b border-[#E9DCD5]">
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                        <div className="md:col-span-6">
+                          <label className="label">Sprint {sIdx + 1} Name</label>
+                          <input
+                            className="input font-semibold"
+                            value={sp.name}
+                            onChange={(e) => updateSprintField(sIdx, 'name', e.target.value)}
+                          />
+                        </div>
+                        <div className="md:col-span-3">
+                          <label className="label">Start Date</label>
+                          <input
+                            type="date"
+                            className="input"
+                            value={sp.start_date}
+                            onChange={(e) => updateSprintField(sIdx, 'start_date', e.target.value)}
+                          />
+                        </div>
+                        <div className="md:col-span-3">
+                          <label className="label">End Date</label>
+                          <input
+                            type="date"
+                            className="input"
+                            value={sp.end_date}
+                            onChange={(e) => updateSprintField(sIdx, 'end_date', e.target.value)}
+                          />
+                        </div>
                       </div>
-                      <div className="md:col-span-4">
+                      <div>
                         <label className="label">Objective</label>
-                        <input
+                        <AutoTextarea
                           className="input"
                           value={sp.objective}
                           onChange={(e) => updateSprintField(sIdx, 'objective', e.target.value)}
-                        />
-                      </div>
-                      <div className="md:col-span-2">
-                        <label className="label">Start Date</label>
-                        <input
-                          type="date"
-                          className="input"
-                          value={sp.start_date}
-                          onChange={(e) => updateSprintField(sIdx, 'start_date', e.target.value)}
-                        />
-                      </div>
-                      <div className="md:col-span-2">
-                        <label className="label">End Date</label>
-                        <input
-                          type="date"
-                          className="input"
-                          value={sp.end_date}
-                          onChange={(e) => updateSprintField(sIdx, 'end_date', e.target.value)}
                         />
                       </div>
                     </div>
@@ -746,10 +780,10 @@ export default function CreateProjectWizard() {
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
                             <div className="md:col-span-5">
                               <label className="label">Description</label>
-                              <input
+                              <AutoTextarea
                                 className="input text-xs"
                                 value={tk.description}
                                 onChange={(e) => updateTaskField(sIdx, tIdx, 'description', e.target.value)}
@@ -757,7 +791,7 @@ export default function CreateProjectWizard() {
                             </div>
                             <div className="md:col-span-3">
                               <label className="label">Required Skills</label>
-                              <input
+                              <AutoTextarea
                                 className="input text-xs"
                                 value={(tk.required_skills || []).join(', ')}
                                 onChange={(e) =>
@@ -772,13 +806,13 @@ export default function CreateProjectWizard() {
                             </div>
                             <div className="md:col-span-3">
                               <label className="label">Acceptance Criteria</label>
-                              <input
+                              <AutoTextarea
                                 className="input text-xs"
                                 value={tk.acceptance_criteria || ''}
                                 onChange={(e) => updateTaskField(sIdx, tIdx, 'acceptance_criteria', e.target.value)}
                               />
                             </div>
-                            <div className="md:col-span-1 flex items-end justify-end">
+                            <div className="md:col-span-1 flex items-center justify-end md:pt-6">
                               <button
                                 type="button"
                                 onClick={() => removeTask(sIdx, tIdx)}
