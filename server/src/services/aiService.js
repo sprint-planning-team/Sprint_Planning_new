@@ -160,7 +160,7 @@ const DOMAIN_MODULE_RULES = [
   },
   {
     id: 'order-tracking',
-    regex: /\b(order tracking|track orders?|delivery status|delivery|dispatch|process customer orders?)\b/i,
+    regex: /\b(order tracking|track orders?|delivery status|food delivery|order delivery|delivery tracking|dispatch|process customer orders?)\b/i,
     name: 'Order Tracking & Fulfillment',
     entities: ['order_status_history', 'deliveries'],
     routes: ['/orders', '/orders/:id/track'],
@@ -287,6 +287,19 @@ const DOMAIN_MODULE_RULES = [
     apiSummary: () => 'Implement transactional event triggers and notification delivery APIs with read/unread tracking.',
     uiSummary: () => 'Add notification center, toast alerts, and status updates across user workflows.',
     acceptance: 'Key workflow actions dispatch timely notifications without blocking primary requests.',
+  },
+  {
+    id: 'sprint-planning',
+    regex: /\b(sprint planning|plan sprints?|resource allocation|assign developers?|task complexity|task estimation|workload distribution|team workloads?|project management|story points?|agile)\b/i,
+    name: 'Sprint Planning & Resource Allocation',
+    entities: ['projects', 'sprints', 'tasks', 'developers', 'allocations', 'workloads'],
+    routes: ['/projects', '/sprints', '/allocations'],
+    priority: 'CRITICAL',
+    complexity: 'HIGH',
+    extraSkills: ['REST APIs'],
+    apiSummary: () => 'Build sprint plan generation, task complexity estimation, developer workload tracking, and automated resource allocation APIs.',
+    uiSummary: () => 'Create interactive sprint boards, task estimation editors, capacity utilization bars, and allocation review screens.',
+    acceptance: 'Sprints and developer assignments respect capacity limits and reflect accurate workload distribution.',
   },
   {
     id: 'ai-ml',
@@ -480,6 +493,9 @@ function extractTopKeywords(text, limit = 6) {
 }
 
 function detectPrimaryNoun(combinedText, projectName) {
+  if (/\b(sprint planning|plan sprints?|resource allocation|workload distribution|task estimation)\b/i.test(combinedText)) {
+    return { singular: 'Sprint', plural: 'sprints & allocations', title: 'Sprint Planning' };
+  }
   if (/\b(restaurants?|food items?|menus?|food)\b/i.test(combinedText)) {
     return { singular: 'Food', plural: 'food items & restaurants', title: 'Food' };
   }
@@ -606,7 +622,11 @@ async function callOllama(prompt) {
       }),
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error(`Ollama returned HTTP ${res.status}`);
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null);
+      const detail = errBody?.error?.message || errBody?.error || '';
+      throw new Error(`Ollama HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+    }
     const data = await res.json();
     return extractJsonObject(data.response);
   } finally {
@@ -646,7 +666,11 @@ async function callOpenAICompatible(prompt, { defaultBaseUrl, defaultModel, labe
       }),
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error(`${label} API returned HTTP ${res.status}`);
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null);
+      const detail = errBody?.error?.message || '';
+      throw new Error(`${label} HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+    }
     const data = await res.json();
     return { parsed: extractJsonObject(data.choices?.[0]?.message?.content), model };
   } finally {
@@ -676,7 +700,11 @@ async function callGemini(prompt) {
       }),
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error(`Gemini API returned HTTP ${res.status}`);
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null);
+      const detail = errBody?.error?.message || '';
+      throw new Error(`Gemini HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+    }
     const data = await res.json();
     const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
     return { parsed: extractJsonObject(text), model };
@@ -818,13 +846,26 @@ function runLocalAbstractAnalyzer({ projectName, description, abstractText, star
   const selectedIds = new Set(uniqueModules.slice(0, 6).map((m) => m.id));
   const selectedModules = modules.filter((m) => selectedIds.has(m.id)).slice(0, 6);
 
-  // Extract objectives directly from abstract sentences
-  const objectiveSentences = sentences.filter((s) =>
-    /\b(build|create|develop|enable|provide|automate|streamline|deliver|improve|allow|allows|design|aims|simplify)\b/i.test(s)
+  // Extract objectives directly from abstract sentences (prefer system goals over problem statements)
+  const trimClean = (s, max = 240) => {
+    if (s.length <= max) return s;
+    const cut = s.slice(0, max - 3);
+    const lastSpace = cut.lastIndexOf(' ');
+    return `${(lastSpace > 80 ? cut.slice(0, lastSpace) : cut).trim()}...`;
+  };
+  const isProblemStatement = (s) =>
+    /\b(often rely on manual|time-consuming|prone to human error|poor resource utilization|uneven workload|delayed project delivery|reduced team productivity)\b/i.test(s);
+  const goalSentences = sentences.filter(
+    (s) =>
+      !isProblemStatement(s) &&
+      /\b(build|create|develop|enable|provide|automate|automates|streamline|deliver|improve|allow|allows|design|aims|simplify|addresses|platform that|system that|application that)\b/i.test(s)
   );
+  const objectiveSentences = goalSentences.length
+    ? goalSentences
+    : sentences.filter((s) => !isProblemStatement(s));
   const objectives = (objectiveSentences.length ? objectiveSentences : sentences)
     .slice(0, 4)
-    .map((s) => (s.length > 180 ? `${s.slice(0, 177)}...` : s));
+    .map((s) => trimClean(s, 240));
   if (objectives.length === 0) {
     objectives.push(`Deliver ${projectName} using ${stack.primaryFrontend}, ${stack.primaryBackendLabel}, and ${stack.primaryDb}.`);
   }
@@ -850,7 +891,7 @@ function runLocalAbstractAnalyzer({ projectName, description, abstractText, star
 
   const technicalRequirements = [
     `Frontend: ${stack.frontend.length ? stack.frontend.join(', ') : stack.primaryFrontend} with responsive routing and reusable UI components.`,
-    `Backend: ${stack.backend.join(', ')} exposing validated RESTful APIs and role-based access control.`,
+    `Backend: ${stack.backend.join(', ')} exposing validated endpoints and role-based access control.`,
     `Database: ${stack.database.join(', ')} schema covering ${Array.from(entitySet).slice(0, 8).join(', ')}.`,
     `Quality: Automated unit and end-to-end tests across core ${primaryNoun.plural} workflows.`,
   ];
@@ -1300,6 +1341,7 @@ async function generateSprintPlan({ projectName, description, abstractText, star
       throw new Error('Returned empty sprint plan');
     } catch (err) {
       llmNote = `${name} unavailable (${err.message}); used domain-aware local NLP analyzer.`;
+      console.warn('[AI Fallback]', llmNote);
       return null;
     }
   };

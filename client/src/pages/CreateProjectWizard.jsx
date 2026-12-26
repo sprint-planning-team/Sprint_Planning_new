@@ -390,7 +390,14 @@ export default function CreateProjectWizard() {
 
           {error && <Alert variant="error" onClose={() => setError('')}>{error}</Alert>}
           {aiMeta?.note && step === 2 && (
-            <Alert variant="info" title={`Generated via ${aiMeta.provider}`}>
+            <Alert
+              variant={aiMeta.provider === 'local-nlp-engine' ? 'warning' : 'info'}
+              title={
+                aiMeta.provider === 'local-nlp-engine'
+                  ? 'Fallback Used — External LLM Unavailable'
+                  : `Generated via ${aiMeta.provider}`
+              }
+            >
               {aiMeta.note}
             </Alert>
           )}
