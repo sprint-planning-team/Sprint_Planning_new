@@ -643,7 +643,9 @@ async function callOpenAICompatible(prompt, { defaultBaseUrl, defaultModel, labe
       ? defaultBaseUrl
       : config.llm.baseUrl;
   const model =
-    config.llm.model && !/^llama3\.1$/i.test(config.llm.model)
+    config.llm.model &&
+    !/^llama3\.1$/i.test(config.llm.model) &&
+    !(label === 'Groq' && /^llama-3\.3-70b-versatile$/i.test(config.llm.model))
       ? config.llm.model
       : defaultModel;
   const controller = new AbortController();
@@ -1354,7 +1356,7 @@ async function generateSprintPlan({ projectName, description, abstractText, star
     rawPlan = await tryExternal('groq', (p) =>
       callOpenAICompatible(p, {
         defaultBaseUrl: 'https://api.groq.com/openai/v1',
-        defaultModel: 'llama-3.3-70b-versatile',
+        defaultModel: 'openai/gpt-oss-120b',
         label: 'Groq',
       })
     );
