@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Zap,
   Lock,
@@ -19,8 +19,11 @@ import { Alert } from '../components/ui';
 export default function LoginPage() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
-  const [mode, setMode] = useState('signin');
+  const [mode, setMode] = useState(
+    searchParams.get('mode') === 'signup' ? 'signup' : 'signin'
+  );
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
 
@@ -138,14 +141,19 @@ export default function LoginPage() {
       {/* Left Obsidian Brand Panel */}
       <div className="hidden lg:flex flex-col justify-between bg-[#111111] text-white p-12 relative overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_22%_18%,rgba(242,118,69,0.28),transparent_52%),radial-gradient(circle_at_85%_82%,rgba(181,141,209,0.16),transparent_50%)]" />
-        <div className="relative flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#F27645] flex items-center justify-center shadow-pill">
-            <Zap className="w-5 h-5 fill-current" />
-          </div>
-          <div>
-            <p className="text-lg font-extrabold font-display tracking-tight">SprintIQ</p>
-            <p className="text-[11px] text-[#89817B] uppercase tracking-wider">Enterprise AI Sprint Platform</p>
-          </div>
+        <div className="relative flex items-center justify-between gap-3">
+          <Link to="/" className="flex items-center gap-3 hover:opacity-90 transition-opacity">
+            <div className="w-10 h-10 rounded-xl bg-[#F27645] flex items-center justify-center shadow-pill">
+              <Zap className="w-5 h-5 fill-current" />
+            </div>
+            <div>
+              <p className="text-lg font-extrabold font-display tracking-tight">SprintIQ</p>
+              <p className="text-[11px] text-[#89817B] uppercase tracking-wider">Enterprise AI Sprint Platform</p>
+            </div>
+          </Link>
+          <Link to="/" className="text-xs font-medium text-[#B5AEA8] hover:text-white transition-colors">
+            ← Home
+          </Link>
         </div>
 
         <div className="relative space-y-6 max-w-md">
@@ -186,12 +194,12 @@ export default function LoginPage() {
       {/* Right Warm Minimalist Auth Card */}
       <div className="flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-md space-y-6">
-          <div className="flex items-center gap-2.5 lg:hidden justify-center">
+          <Link to="/" className="flex items-center gap-2.5 lg:hidden justify-center">
             <div className="w-9 h-9 rounded-xl bg-[#F27645] flex items-center justify-center text-white shadow-pill">
               <Zap className="w-5 h-5 fill-current" />
             </div>
             <span className="text-lg font-extrabold font-display text-[#242321]">SprintIQ</span>
-          </div>
+          </Link>
 
           <div className="card p-8 shadow-card-hover">
             {/* Sign In / Sign Up Switcher */}

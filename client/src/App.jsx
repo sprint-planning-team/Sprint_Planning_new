@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth, roleHomePath } from './context/AuthContext';
 import { SyncProvider } from './context/SyncContext';
 import { Spinner } from './components/ui';
+import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import CompanyHeadDashboard from './pages/CompanyHeadDashboard';
 import TeamLeaderDashboard from './pages/TeamLeaderDashboard';
@@ -25,7 +26,7 @@ function ProtectedRoute({ allowedRoles, children }) {
   return children;
 }
 
-function HomeRedirect() {
+function FallbackRedirect() {
   const { user, loading } = useAuth();
   if (loading) {
     return (
@@ -34,7 +35,7 @@ function HomeRedirect() {
       </div>
     );
   }
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/" replace />;
   return <Navigate to={roleHomePath(user.role)} replace />;
 }
 
@@ -44,8 +45,9 @@ export default function App() {
       <AuthProvider>
         <SyncProvider>
           <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/home" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/" element={<HomeRedirect />} />
 
             {/* Company Head Routes */}
             <Route
@@ -133,7 +135,7 @@ export default function App() {
               }
             />
 
-            <Route path="*" element={<HomeRedirect />} />
+            <Route path="*" element={<FallbackRedirect />} />
           </Routes>
         </SyncProvider>
       </AuthProvider>

@@ -198,7 +198,7 @@ export function AppSidebar({
       >
         {/* Brand Header */}
         <div className="h-[68px] px-4 flex items-center justify-between border-b border-[#22201E] shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <NavLink to="/" className="flex items-center gap-2.5 min-w-0 hover:opacity-90 transition-opacity" title="Go to SprintIQ Home">
             <div className="w-9 h-9 rounded-xl bg-[#F27645] flex items-center justify-center text-white shadow-pill shrink-0">
               <Zap className="w-4 h-4 fill-current" />
             </div>
@@ -212,7 +212,7 @@ export function AppSidebar({
                 </p>
               </div>
             )}
-          </div>
+          </NavLink>
 
           <button
             type="button"
