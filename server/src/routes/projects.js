@@ -331,6 +331,9 @@ router.post('/', requireRole('TEAM_LEADER'), upload.single('abstractFile'), asyn
       new Set(members.flatMap((m) => m.skills.map((s) => s.skill_name)))
     );
 
+    const rawTargetSprints = req.body?.targetSprints ?? req.body?.target_sprints;
+    const targetSprints = rawTargetSprints ? Number(rawTargetSprints) : null;
+
     const aiResult = await generateSprintPlan({
       projectName: name,
       description,
@@ -338,6 +341,7 @@ router.post('/', requireRole('TEAM_LEADER'), upload.single('abstractFile'), asyn
       startDate,
       deadline,
       teamSkills,
+      targetSprints: Number.isInteger(targetSprints) && targetSprints >= 2 && targetSprints <= 8 ? targetSprints : null,
     });
 
     const projectCode = await generateProjectCode(name);

@@ -518,15 +518,28 @@ function detectPrimaryNoun(combinedText, projectName) {
   return { singular: titleCase(kw), plural: `${kw} records`, title: titleCase(kw) };
 }
 
-function buildPrompt({ projectName, description, abstractText, startDate, deadline, teamSkills }) {
+function computeTargetSprints(totalDays, requestedSprints = null) {
+  const req = Number(requestedSprints);
+  if (Number.isInteger(req) && req >= 2 && req <= 8) return req;
+  if (totalDays <= 14) return 2;
+  if (totalDays <= 28) return 3;
+  if (totalDays <= 49) return 4;
+  if (totalDays <= 70) return 5;
+  return 6;
+}
+
+function buildPrompt({ projectName, description, abstractText, startDate, deadline, teamSkills, targetSprints }) {
+  const totalDays = diffDays(startDate, deadline);
+  const perSprintDays = Math.max(4, Math.round(totalDays / targetSprints));
   return `You are a senior Technical Program Manager and Software Architect.
-Analyze the following project abstract and generate a realistic, structured Agile Sprint Plan strictly as valid JSON (no markdown fences, no prose outside JSON).
+Analyze the following project abstract and generate a realistic, uniquely structured Agile Sprint Plan strictly as valid JSON (no markdown fences, no prose outside JSON).
 
 Project Name: ${projectName}
 Description: ${description || 'N/A'}
 Start Date: ${startDate}
 Deadline: ${deadline}
-Total Duration Days: ${diffDays(startDate, deadline)}
+Total Duration Days: ${totalDays}
+REQUIRED Sprint Count: EXACTLY ${targetSprints} sprints (~${perSprintDays} days per sprint)
 Available Team Skills: ${teamSkills.join(', ') || 'General Software Engineering'}
 
 Project Abstract:
@@ -548,15 +561,15 @@ Return a JSON object matching this exact schema:
   "sprints": [
     {
       "sprint_number": 1,
-      "name": "string",
-      "objective": "string",
-      "duration_days": 14,
+      "name": "Domain-specific Sprint 1 title",
+      "objective": "Clear milestone goal for Sprint 1",
+      "duration_days": ${perSprintDays},
       "deliverables": ["string"],
       "tasks": [
         {
           "task_code": "SP1-T1",
-          "title": "string",
-          "description": "string",
+          "title": "Concrete task derived directly from the abstract",
+          "description": "Implementation details specific to this project",
           "priority": "CRITICAL|HIGH|MEDIUM|LOW",
           "complexity": "LOW|MEDIUM|HIGH|EXPERT",
           "required_skills": ["string"],
@@ -566,16 +579,18 @@ Return a JSON object matching this exact schema:
           "acceptance_criteria": "string"
         }
       ]
-    }
+    },
+    "... include ALL ${targetSprints} sprint objects (sprint_number 1 through ${targetSprints}) ..."
   ]
 }
 
-Rules:
-- Generate 3 to 5 sprints covering the full timeline from ${startDate} to ${deadline}.
-- Every sprint name, objective, module, task title, description, deliverable, and acceptance criterion MUST be uniquely tailored to the exact domain and features described in this abstract. Do NOT reuse generic boilerplate.
-- Match required_skills strictly to the technologies stated in the abstract (e.g., if the abstract specifies React.js, Java Spring Boot, and MySQL, use React, Java, Spring Boot, and MySQL — NOT Node.js or PostgreSQL).
+Critical Rules:
+- You MUST output EXACTLY ${targetSprints} sprint objects in "sprints" (sprint_number 1..${targetSprints}) whose duration_days sum to roughly ${totalDays} days. NEVER collapse the whole project into 1 sprint.
+- Map EVERY module listed in "analysis.major_modules" across the ${targetSprints} sprints so the entire scope is covered.
+- Do NOT reuse generic cookie-cutter sprint templates like "Initialize repository and CI/CD pipeline" or "Foundation & System Architecture" unless uniquely appropriate. Tailor every sprint name, task title, ordering, and deliverable to this exact project domain.
+- Vary task counts naturally per sprint (3 to 5 concrete tasks per sprint, depending on complexity).
+- Match required_skills strictly to the technologies stated in the abstract (e.g., React/Java/Spring Boot/MySQL, Phaser/WebSockets, Python/FastAPI/PostgreSQL — do NOT substitute unrelated stacks).
 - Do NOT invent AI/ML, LLM, or billing modules unless explicitly requested by the abstract.
-- Each sprint must have 3 to 5 concrete, specific tasks.
 - Use valid dependency_codes referencing earlier task_codes only (no circular dependencies).
 - Keep estimated_hours realistic (4 to 24 hours per task).`;
 }
@@ -659,10 +674,16 @@ async function callOpenAICompatible(prompt, { defaultBaseUrl, defaultModel, labe
       },
       body: JSON.stringify({
         model,
-        temperature: 0.25,
+        temperature: 0.4,
+        max_completion_tokens: 8000,
+        ...(label === 'Groq' && /gpt-oss/i.test(model) ? { reasoning_effort: 'low' } : {}),
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: 'You are a Technical Program Manager who outputs strictly valid JSON sprint plans tailored precisely to each project abstract.' },
+          {
+            role: 'system',
+            content:
+              'You are a Technical Program Manager who outputs strictly valid JSON sprint plans tailored uniquely to each project abstract. Always generate ALL requested sprints (never collapse into a single sprint).',
+          },
           { role: 'user', content: prompt },
         ],
       }),
@@ -1223,9 +1244,51 @@ function runLocalAbstractAnalyzer({ projectName, description, abstractText, star
   };
 }
 
-function normalizeAndFitPlan(rawPlan, startDate, deadline) {
+function normalizeAndFitPlan(rawPlan, startDate, deadline, targetSprints = null) {
   const totalDays = diffDays(startDate, deadline);
-  const rawSprints = Array.isArray(rawPlan?.sprints) && rawPlan.sprints.length > 0 ? rawPlan.sprints : [];
+  let rawSprints = Array.isArray(rawPlan?.sprints) && rawPlan.sprints.length > 0 ? rawPlan.sprints : [];
+
+  // Safety net: if an LLM collapses a multi-week plan into 1 giant sprint, split tasks across balanced sprints
+  if (rawSprints.length === 1 && Array.isArray(rawSprints[0]?.tasks) && rawSprints[0].tasks.length >= 4) {
+    const desired = Math.min(
+      targetSprints || computeTargetSprints(totalDays),
+      Math.max(2, Math.floor(rawSprints[0].tasks.length / 2))
+    );
+    const allTasks = rawSprints[0].tasks;
+    const perSprint = Math.ceil(allTasks.length / desired);
+    const baseDays = Math.max(4, Math.round(totalDays / desired));
+    const reSplit = [];
+    const codeMap = new Map();
+    for (let i = 0; i < desired; i++) {
+      const slice = allTasks.slice(i * perSprint, (i + 1) * perSprint);
+      if (slice.length === 0) continue;
+      const sprintNumber = reSplit.length + 1;
+      const renamedTasks = slice.map((t, idx) => {
+        const newCode = `SP${sprintNumber}-T${idx + 1}`;
+        if (t.task_code) codeMap.set(String(t.task_code).trim().toUpperCase(), newCode);
+        return { ...t, task_code: newCode };
+      });
+      reSplit.push({
+        sprint_number: sprintNumber,
+        name: slice[0]?.title ? `${slice[0].title.slice(0, 42)}` : `Phase ${sprintNumber}`,
+        objective: `Deliver: ${slice.map((t) => t.title).slice(0, 2).join(' & ')}`,
+        duration_days: baseDays,
+        deliverables: slice.map((t) => t.deliverable || t.title).filter(Boolean).slice(0, 3),
+        tasks: renamedTasks,
+      });
+    }
+    for (const sp of reSplit) {
+      for (const tk of sp.tasks) {
+        if (Array.isArray(tk.dependency_codes)) {
+          tk.dependency_codes = tk.dependency_codes
+            .map((d) => codeMap.get(String(d).trim().toUpperCase()) || d)
+            .filter(Boolean);
+        }
+      }
+    }
+    if (reSplit.length >= 2) rawSprints = reSplit;
+  }
+
   const validPriorities = new Set(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']);
   const validComplexities = new Set(['LOW', 'MEDIUM', 'HIGH', 'EXPERT']);
 
@@ -1324,8 +1387,27 @@ function normalizeAndFitPlan(rawPlan, startDate, deadline) {
   };
 }
 
-async function generateSprintPlan({ projectName, description, abstractText, startDate, deadline, teamSkills = [] }) {
-  const prompt = buildPrompt({ projectName, description, abstractText, startDate, deadline, teamSkills });
+async function generateSprintPlan({
+  projectName,
+  description,
+  abstractText,
+  startDate,
+  deadline,
+  teamSkills = [],
+  targetSprints: requestedSprints = null,
+}) {
+  const totalDays = diffDays(startDate, deadline);
+  const targetSprints = computeTargetSprints(totalDays, requestedSprints);
+  const minExpectedSprints = Math.min(targetSprints, 3);
+  const prompt = buildPrompt({
+    projectName,
+    description,
+    abstractText,
+    startDate,
+    deadline,
+    teamSkills,
+    targetSprints,
+  });
   const provider = resolveAutoProvider();
   let usedProvider = 'local-nlp-engine';
   let llmNote = '';
@@ -1334,13 +1416,27 @@ async function generateSprintPlan({ projectName, description, abstractText, star
   const tryExternal = async (name, fn) => {
     try {
       const out = await fn(prompt);
-      const result = out?.parsed || out;
+      let result = out?.parsed || out;
       const modelUsed = out?.model ? `${name}:${out.model}` : name;
-      if (result && Array.isArray(result.sprints) && result.sprints.length > 0) {
-        usedProvider = modelUsed;
-        return result;
+      if (!result || !Array.isArray(result.sprints) || result.sprints.length === 0) {
+        throw new Error('Returned empty sprint plan');
       }
-      throw new Error('Returned empty sprint plan');
+
+      // Retry once if the LLM returned too few sprints for the project timeline
+      if (result.sprints.length < minExpectedSprints) {
+        console.warn(
+          `[AI Retry] ${modelUsed} returned only ${result.sprints.length} sprint(s); retrying for ${targetSprints} sprints.`
+        );
+        const retryPrompt = `${prompt}\n\nIMPORTANT CORRECTION: Your previous response only included ${result.sprints.length} sprint(s). That is too few. You MUST return EXACTLY ${targetSprints} separate sprint objects in the "sprints" array (sprint_number 1 through ${targetSprints}), each with 3 to 5 domain-specific tasks covering all major_modules.`;
+        const retryOut = await fn(retryPrompt);
+        const retryResult = retryOut?.parsed || retryOut;
+        if (retryResult && Array.isArray(retryResult.sprints) && retryResult.sprints.length > result.sprints.length) {
+          result = retryResult;
+        }
+      }
+
+      usedProvider = modelUsed;
+      return result;
     } catch (err) {
       llmNote = `${name} unavailable (${err.message}); used domain-aware local NLP analyzer.`;
       console.warn('[AI Fallback]', llmNote);
@@ -1386,7 +1482,7 @@ async function generateSprintPlan({ projectName, description, abstractText, star
     }
   }
 
-  const normalized = normalizeAndFitPlan(rawPlan, startDate, deadline);
+  const normalized = normalizeAndFitPlan(rawPlan, startDate, deadline, targetSprints);
   return {
     provider: usedProvider,
     note: llmNote,

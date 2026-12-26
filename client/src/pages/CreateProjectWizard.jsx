@@ -57,6 +57,7 @@ export default function CreateProjectWizard() {
     teamId: '',
     startDate: defaultDate(0),
     deadline: defaultDate(45),
+    targetSprints: '',
     abstractText: '',
   });
   const [abstractFile, setAbstractFile] = useState(null);
@@ -119,6 +120,7 @@ export default function CreateProjectWizard() {
       fd.append('teamId', form.teamId);
       fd.append('startDate', form.startDate);
       fd.append('deadline', form.deadline);
+      if (form.targetSprints) fd.append('targetSprints', form.targetSprints);
       fd.append('abstractText', form.abstractText.trim());
       if (abstractFile) fd.append('abstractFile', abstractFile);
 
@@ -453,14 +455,31 @@ export default function CreateProjectWizard() {
                 </div>
               </div>
 
-              <div>
-                <label className="label">Project Description</label>
-                <input
-                  className="input"
-                  placeholder="Concise executive summary of project scope"
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                />
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+                <div className="md:col-span-3">
+                  <label className="label">Project Description</label>
+                  <input
+                    className="input"
+                    placeholder="Concise executive summary of project scope"
+                    value={form.description}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="label">Target Sprints</label>
+                  <select
+                    className="input"
+                    value={form.targetSprints}
+                    onChange={(e) => setForm({ ...form, targetSprints: e.target.value })}
+                  >
+                    <option value="">Auto (by timeline)</option>
+                    <option value="2">2 Sprints</option>
+                    <option value="3">3 Sprints</option>
+                    <option value="4">4 Sprints</option>
+                    <option value="5">5 Sprints</option>
+                    <option value="6">6 Sprints</option>
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
