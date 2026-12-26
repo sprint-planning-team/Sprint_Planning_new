@@ -36,14 +36,39 @@ export default function LoginPage() {
 
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [serverStatus, setServerStatus] = useState('checking'); // checking | waking | ready | offline
 
   useEffect(() => {
-    if (mode !== 'signup' || teams.length > 0) return;
+    let active = true;
+    const wakeTimer = setTimeout(() => {
+      if (active) setServerStatus((prev) => (prev === 'checking' ? 'waking' : prev));
+    }, 1500);
+
+    api
+      .get('/api/health')
+      .then(() => {
+        if (active) setServerStatus('ready');
+      })
+      .catch(() => {
+        if (active) setServerStatus('offline');
+      })
+      .finally(() => {
+        clearTimeout(wakeTimer);
+      });
+
+    return () => {
+      active = false;
+      clearTimeout(wakeTimer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (mode !== 'signup' || teams.length > 0 || serverStatus === 'checking') return;
     api
       .get('/api/auth/teams')
       .then((res) => setTeams(Array.isArray(res?.teams) ? res.teams : []))
       .catch(() => {});
-  }, [mode, teams.length]);
+  }, [mode, teams.length, serverStatus]);
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
@@ -60,6 +85,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const user = await login(identifier.trim(), password);
+      setServerStatus('ready');
       navigate(roleHomePath(user.role), { replace: true });
     } catch (err) {
       setError(err.message || 'Authentication failed. Please check your credentials.');
@@ -98,6 +124,7 @@ export default function LoginPage() {
         experienceLevel,
         teamId: teamId ? Number(teamId) : null,
       });
+      setServerStatus('ready');
       navigate(roleHomePath(user.role), { replace: true });
     } catch (err) {
       setError(err.message || 'Could not create account. Please try again.');
@@ -207,6 +234,13 @@ export default function LoginPage() {
                   : 'Register a new employee account to join SprintIQ.'}
               </p>
             </div>
+
+            {serverStatus === 'waking' && !error && (
+              <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#F2D5C4] bg-[#FDF5EF] px-3.5 py-2.5 text-xs text-[#9A4A24]">
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-[#F27645]" />
+                <span>Waking up server — this can take 15–30 seconds on first visit.</span>
+              </div>
+            )}
 
             {error && (
               <div className="mb-4">

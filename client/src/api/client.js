@@ -47,15 +47,23 @@ export async function apiRequest(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  const response = await fetch(resolveApiUrl(path), {
-    ...options,
-    headers,
-    body: isFormData
-      ? options.body
-      : options.body !== undefined && typeof options.body !== 'string'
-      ? JSON.stringify(options.body)
-      : options.body,
-  });
+  let response;
+  try {
+    response = await fetch(resolveApiUrl(path), {
+      ...options,
+      headers,
+      body: isFormData
+        ? options.body
+        : options.body !== undefined && typeof options.body !== 'string'
+        ? JSON.stringify(options.body)
+        : options.body,
+    });
+  } catch {
+    throw new ApiError(
+      'Unable to reach the server. The backend may be waking up — please wait a few seconds and try again.',
+      0
+    );
+  }
 
   const contentType = response.headers.get('content-type') || '';
   const data = contentType.includes('application/json') ? await response.json() : null;

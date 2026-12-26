@@ -23,21 +23,26 @@ const allowedOrigins = (process.env.CORS_ORIGIN || '')
   .map((o) => o.trim().replace(/\/$/, ''))
   .filter(Boolean);
 
+const corsOptions = {
+  origin: (origin, cb) => {
+    if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes('*')) {
+      return cb(null, true);
+    }
+    const normalized = origin.replace(/\/$/, '');
+    if (allowedOrigins.includes(normalized)) return cb(null, true);
+    console.warn(`Blocked CORS request from origin: ${origin}`);
+    return cb(null, false);
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  maxAge: 86400,
+  optionsSuccessStatus: 204,
+};
+
 const app = express();
-app.use(
-  cors({
-    origin: (origin, cb) => {
-      if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes('*')) {
-        return cb(null, true);
-      }
-      const normalized = origin.replace(/\/$/, '');
-      if (allowedOrigins.includes(normalized)) return cb(null, true);
-      console.warn(`Blocked CORS request from origin: ${origin}`);
-      return cb(null, false);
-    },
-    credentials: true,
-  })
-);
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 
@@ -106,7 +111,11 @@ async function start() {
   }
 
   server.listen(config.port, '0.0.0.0', () => {
-    console.log(`SprintIQ Server listening on http://localhost:${config.port}`);
+    const corsMode =
+      allowedOrigins.length === 0 || allowedOrigins.includes('*')
+        ? 'all origins (*)'
+        : allowedOrigins.join(', ');
+    console.log(`SprintIQ Server listening on http://localhost:${config.port} (CORS: ${corsMode})`);
   });
 }
 
