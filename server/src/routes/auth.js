@@ -46,16 +46,81 @@ router.get('/teams', async (_req, res, next) => {
   }
 });
 
-// POST /api/auth/register — self-service account creation.
-// Role is strictly enforced server-side as EMPLOYEE (never accepts elevated roles from client).
+// Maps self-registration organization role options to database roles and safe defaults.
+// Trainee maps to EMPLOYEE role with Trainee title, JUNIOR level, and 60h/sprint capacity.
+const SIGNUP_ROLE_MAP = {
+  EMPLOYEE: {
+    dbRole: 'EMPLOYEE',
+    defaultTitle: 'Software Engineer',
+    defaultExp: 'MID',
+    defaultCapacity: 80,
+    memberRole: 'MEMBER',
+  },
+  TRAINEE: {
+    dbRole: 'EMPLOYEE',
+    defaultTitle: 'Trainee',
+    defaultExp: 'JUNIOR',
+    defaultCapacity: 60,
+    memberRole: 'MEMBER',
+  },
+  TEAM_LEADER: {
+    dbRole: 'TEAM_LEADER',
+    defaultTitle: 'Team Lead',
+    defaultExp: 'LEAD',
+    defaultCapacity: 80,
+    memberRole: 'LEADER',
+  },
+  TEAM_LEAD: {
+    dbRole: 'TEAM_LEADER',
+    defaultTitle: 'Team Lead',
+    defaultExp: 'LEAD',
+    defaultCapacity: 80,
+    memberRole: 'LEADER',
+  },
+  COMPANY_HEAD: {
+    dbRole: 'COMPANY_HEAD',
+    defaultTitle: 'Company Head',
+    defaultExp: 'LEAD',
+    defaultCapacity: 80,
+    memberRole: 'MEMBER',
+  },
+  HEAD: {
+    dbRole: 'COMPANY_HEAD',
+    defaultTitle: 'Company Head',
+    defaultExp: 'LEAD',
+    defaultCapacity: 80,
+    memberRole: 'MEMBER',
+  },
+};
+
+// POST /api/auth/register — self-service account creation with organization role selection.
 router.post('/register', async (req, res, next) => {
   try {
     const fullName = String(req.body?.fullName || '').trim();
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
+    const rawRole = String(req.body?.role || 'EMPLOYEE').trim().toUpperCase().replace(/\s+/g, '_');
+    const roleCfg = SIGNUP_ROLE_MAP[rawRole];
+    if (!roleCfg) {
+      throw new HttpError(400, 'Please select a valid organization role (Employee, Trainee, Team Lead, or Company Head).');
+    }
+
+    // Optional invite code enforcement if configured in server environment variables
+    const inviteCode = String(req.body?.inviteCode || '').trim();
+    if (roleCfg.dbRole === 'TEAM_LEADER' && process.env.TEAM_LEADER_INVITE_CODE) {
+      if (inviteCode !== process.env.TEAM_LEADER_INVITE_CODE) {
+        throw new HttpError(403, 'A valid Team Lead invite code is required for this role.');
+      }
+    }
+    if (roleCfg.dbRole === 'COMPANY_HEAD' && process.env.COMPANY_HEAD_INVITE_CODE) {
+      if (inviteCode !== process.env.COMPANY_HEAD_INVITE_CODE) {
+        throw new HttpError(403, 'A valid Company Head invite code is required for this role.');
+      }
+    }
+
     const title = String(req.body?.title || '').trim().slice(0, 100);
-    const experienceInput = String(req.body?.experienceLevel || 'MID').trim().toUpperCase();
-    const experienceLevel = VALID_EXPERIENCE_LEVELS.includes(experienceInput) ? experienceInput : 'MID';
+    const experienceInput = String(req.body?.experienceLevel || roleCfg.defaultExp).trim().toUpperCase();
+    const experienceLevel = VALID_EXPERIENCE_LEVELS.includes(experienceInput) ? experienceInput : roleCfg.defaultExp;
     const rawTeamId = req.body?.teamId;
     const teamId = rawTeamId !== undefined && rawTeamId !== null && rawTeamId !== '' ? Number(rawTeamId) : null;
 
@@ -95,14 +160,15 @@ router.post('/register', async (req, res, next) => {
       const color = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
       const result = await queryOne(
         `INSERT INTO users (employee_id, email, password_hash, full_name, role, title, experience_level, years_experience, avatar_color)
-         VALUES ($1, $2, $3, $4, 'EMPLOYEE', $5, $6, $7, $8)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING id`,
         [
           employeeId,
           email,
           passwordHash,
           fullName,
-          title || 'Software Engineer',
+          roleCfg.dbRole,
+          title || roleCfg.defaultTitle,
           experienceLevel,
           defaultYearsMap[experienceLevel],
           color,
@@ -113,15 +179,15 @@ router.post('/register', async (req, res, next) => {
 
       await query(
         `INSERT INTO employee_capacity (user_id, max_capacity_hours, hours_per_day, working_days_per_week)
-         VALUES ($1, 80, 8, 5)`,
-        [userId]
+         VALUES ($1, $2, 8, 5)`,
+        [userId, roleCfg.defaultCapacity]
       );
 
-      if (teamId !== null) {
+      if (teamId !== null && roleCfg.dbRole !== 'COMPANY_HEAD') {
         await query(
           `INSERT INTO team_memberships (team_id, user_id, member_role)
-           VALUES ($1, $2, 'MEMBER')`,
-          [teamId, userId]
+           VALUES ($1, $2, $3)`,
+          [teamId, userId, roleCfg.memberRole]
         );
       }
 

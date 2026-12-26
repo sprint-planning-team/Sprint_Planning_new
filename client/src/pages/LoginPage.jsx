@@ -16,6 +16,37 @@ import { useAuth, roleHomePath } from '../context/AuthContext';
 import { api } from '../api/client';
 import { Alert } from '../components/ui';
 
+const ORG_ROLES = [
+  {
+    value: 'EMPLOYEE',
+    label: 'Employee',
+    defaultExp: 'MID',
+    placeholder: 'Software Engineer',
+    hint: 'Employee workspace (80h/sprint default capacity).',
+  },
+  {
+    value: 'TRAINEE',
+    label: 'Trainee',
+    defaultExp: 'JUNIOR',
+    placeholder: 'Trainee / Intern',
+    hint: 'Trainee workspace (Employee permissions, 60h/sprint capacity).',
+  },
+  {
+    value: 'TEAM_LEADER',
+    label: 'Team Lead',
+    defaultExp: 'LEAD',
+    placeholder: 'Engineering Manager / Team Lead',
+    hint: 'Team Lead workspace with AI Planning Studio and allocation tools.',
+  },
+  {
+    value: 'COMPANY_HEAD',
+    label: 'Company Head',
+    defaultExp: 'LEAD',
+    placeholder: 'Head / Executive',
+    hint: 'Executive workspace with read-only visibility across all teams.',
+  },
+];
+
 export default function LoginPage() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
@@ -30,12 +61,22 @@ export default function LoginPage() {
   // Sign Up state
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [orgRole, setOrgRole] = useState('EMPLOYEE');
   const [signupPassword, setSignupPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [title, setTitle] = useState('');
   const [experienceLevel, setExperienceLevel] = useState('MID');
   const [teamId, setTeamId] = useState('');
   const [teams, setTeams] = useState([]);
+
+  const selectedRoleCfg = ORG_ROLES.find((r) => r.value === orgRole) || ORG_ROLES[0];
+
+  const handleSelectRole = (nextRole) => {
+    setOrgRole(nextRole);
+    const cfg = ORG_ROLES.find((r) => r.value === nextRole);
+    if (cfg) setExperienceLevel(cfg.defaultExp);
+    if (nextRole === 'COMPANY_HEAD') setTeamId('');
+  };
 
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -123,9 +164,10 @@ export default function LoginPage() {
         fullName: fullName.trim(),
         email: email.trim().toLowerCase(),
         password: signupPassword,
+        role: orgRole,
         title: title.trim(),
         experienceLevel,
-        teamId: teamId ? Number(teamId) : null,
+        teamId: orgRole !== 'COMPANY_HEAD' && teamId ? Number(teamId) : null,
       });
       setServerStatus('ready');
       navigate(roleHomePath(user.role), { replace: true });
@@ -239,7 +281,7 @@ export default function LoginPage() {
               <p className="text-xs text-[#89817B] mt-1">
                 {mode === 'signin'
                   ? 'Enter your work email or employee ID to open your dashboard.'
-                  : 'Register a new employee account to join SprintIQ.'}
+                  : 'Choose your role in the organization to create your SprintIQ account.'}
               </p>
             </div>
 
@@ -389,6 +431,31 @@ export default function LoginPage() {
                   </div>
                 </div>
 
+                <div>
+                  <label className="label">Role in Organization</label>
+                  <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Role in Organization">
+                    {ORG_ROLES.map((r) => {
+                      const active = orgRole === r.value;
+                      return (
+                        <button
+                          key={r.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => handleSelectRole(r.value)}
+                          className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-all text-center ${
+                            active
+                              ? 'bg-[#111111] border-[#111111] text-white shadow-sm'
+                              : 'bg-white/70 border-[#E9DCD5] text-[#55514D] hover:border-[#F27645] hover:text-[#242321]'
+                          }`}
+                        >
+                          {r.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="title" className="label">
@@ -400,7 +467,7 @@ export default function LoginPage() {
                         id="title"
                         type="text"
                         className="input pl-10"
-                        placeholder="Software Engineer"
+                        placeholder={selectedRoleCfg.placeholder}
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
                       />
@@ -422,7 +489,7 @@ export default function LoginPage() {
                   </div>
                 </div>
 
-                {teams.length > 0 && (
+                {teams.length > 0 && orgRole !== 'COMPANY_HEAD' && (
                   <div>
                     <label htmlFor="teamId" className="label">
                       Join Team <span className="normal-case font-normal text-[#AAA19A]">(optional)</span>
@@ -472,7 +539,7 @@ export default function LoginPage() {
               <span>
                 {mode === 'signin'
                   ? 'Your workspace role is resolved strictly from your authenticated database profile.'
-                  : 'Self-registered accounts start as Employee (80h/sprint default capacity).'}
+                  : selectedRoleCfg.hint}
               </span>
             </div>
           </div>
