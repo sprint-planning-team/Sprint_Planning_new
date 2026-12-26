@@ -156,13 +156,13 @@ const REEL_SCENES = [
 ];
 
 const HOLO_PARTICLES = [
-  { left: '34%', bottom: '20%', delay: '0s', size: 'w-1.5 h-1.5', color: 'bg-[#F27645]' },
-  { left: '44%', bottom: '18%', delay: '1.1s', size: 'w-1 h-1', color: 'bg-[#F6A786]' },
-  { left: '50%', bottom: '22%', delay: '0.5s', size: 'w-1.5 h-1.5', color: 'bg-[#78AD83]' },
-  { left: '56%', bottom: '19%', delay: '2.2s', size: 'w-1 h-1', color: 'bg-[#78A6D5]' },
-  { left: '63%', bottom: '21%', delay: '1.7s', size: 'w-1.5 h-1.5', color: 'bg-[#B58DD1]' },
-  { left: '47%', bottom: '24%', delay: '2.9s', size: 'w-1 h-1', color: 'bg-[#F27645]' },
-  { left: '60%', bottom: '23%', delay: '3.4s', size: 'w-1 h-1', color: 'bg-[#F6A786]' },
+  { left: '26%', bottom: '28%', delay: '0s', size: 'w-1.5 h-1.5', color: 'bg-cyan-300' },
+  { left: '38%', bottom: '22%', delay: '1.1s', size: 'w-1 h-1', color: 'bg-amber-300' },
+  { left: '50%', bottom: '25%', delay: '0.5s', size: 'w-1.5 h-1.5', color: 'bg-cyan-200' },
+  { left: '59%', bottom: '20%', delay: '2.1s', size: 'w-1 h-1', color: 'bg-sky-300' },
+  { left: '68%', bottom: '24%', delay: '1.6s', size: 'w-1.5 h-1.5', color: 'bg-cyan-300' },
+  { left: '44%', bottom: '26%', delay: '2.8s', size: 'w-1 h-1', color: 'bg-amber-200' },
+  { left: '64%', bottom: '27%', delay: '3.2s', size: 'w-1 h-1', color: 'bg-cyan-200' },
 ];
 
 function HologramVideoShowcase() {
@@ -181,36 +181,100 @@ function HologramVideoShowcase() {
   const pauseStyle = { animationPlayState: playing ? 'running' : 'paused' };
 
   return (
-    <div className="rounded-[28px] bg-[#111111] border border-[#2A2826] p-2.5 sm:p-3 shadow-2xl">
-      <div className="relative aspect-[16/10] w-full rounded-[20px] overflow-hidden bg-[#111111]">
+    <div className="rounded-[28px] bg-[#061119] border border-cyan-400/25 p-2.5 sm:p-3 shadow-[0_24px_60px_-15px_rgba(0,180,220,0.22),0_20px_50px_-20px_rgba(0,0,0,0.65)]">
+      <div className="relative aspect-[16/10] w-full rounded-[20px] overflow-hidden bg-[#061119]">
         {/* Animated cinematic Ken Burns layer */}
         <img
-          src="/hero-ai-hologram.jpg"
-          alt="Engineers collaborating with a glowing 3D AI hologram projecting agile sprint data"
+          src="/hero-cyan-hud.jpg"
+          alt="Engineers interacting with a transparent glowing cyan wireframe AI hologram HUD"
           className="absolute inset-0 w-full h-full object-cover object-center animate-hero-kenburns select-none"
           style={pauseStyle}
         />
 
-        {/* Ambient hologram glow pulsing over center projection */}
+        {/* Rotating translucent SVG HUD reticle rings over the glass core */}
         <div
-          className="pointer-events-none absolute left-[28%] top-[22%] w-[44%] h-[50%] rounded-full bg-[radial-gradient(circle,rgba(242,118,69,0.38)_0%,rgba(120,173,131,0.12)_45%,transparent_72%)] mix-blend-screen animate-holo-pulse"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center animate-holo-flicker"
+          style={pauseStyle}
+        >
+          <svg
+            viewBox="0 0 240 240"
+            className="w-[42%] max-w-[230px] aspect-square -translate-y-[2%] mix-blend-screen opacity-75 drop-shadow-[0_0_12px_rgba(34,211,238,0.65)]"
+          >
+            <g className="origin-center animate-spin-slow" style={pauseStyle}>
+              <circle
+                cx="120"
+                cy="120"
+                r="98"
+                fill="none"
+                stroke="#67E8F9"
+                strokeWidth="1"
+                strokeDasharray="18 10 4 10"
+                strokeOpacity="0.65"
+              />
+              <circle
+                cx="120"
+                cy="120"
+                r="82"
+                fill="none"
+                stroke="#FDE68A"
+                strokeWidth="1.2"
+                strokeDasharray="36 62 18 48"
+                strokeOpacity="0.55"
+              />
+            </g>
+            <g className="origin-center animate-spin-slow-reverse" style={pauseStyle}>
+              <circle
+                cx="120"
+                cy="120"
+                r="62"
+                fill="none"
+                stroke="#22D3EE"
+                strokeWidth="1.5"
+                strokeDasharray="14 8 3 8"
+                strokeOpacity="0.8"
+              />
+              <circle
+                cx="120"
+                cy="120"
+                r="38"
+                fill="none"
+                stroke="#A5F3FC"
+                strokeWidth="1"
+                strokeDasharray="6 6"
+                strokeOpacity="0.7"
+              />
+            </g>
+          </svg>
+        </div>
+
+        {/* Ambient cyan glow pulsing over center projection */}
+        <div
+          className="pointer-events-none absolute left-[24%] top-[18%] w-[52%] h-[56%] rounded-full bg-[radial-gradient(circle,rgba(34,211,238,0.28)_0%,rgba(253,230,138,0.08)_46%,transparent_72%)] mix-blend-screen animate-holo-pulse"
           style={pauseStyle}
         />
 
-        {/* Subtle hologram scanline sweep */}
+        {/* Cyan holographic laser scanline sweep */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div
-            className="w-full h-24 bg-[linear-gradient(to_bottom,transparent,rgba(242,118,69,0.14),rgba(255,220,200,0.08),transparent)] animate-holo-scan"
+            className="w-full h-24 bg-[linear-gradient(to_bottom,transparent,rgba(34,211,238,0.16),rgba(165,243,252,0.22),transparent)] animate-holo-scan"
             style={pauseStyle}
           />
         </div>
 
-        {/* Floating ambient light particles rising from the glass emitters */}
+        {/* Subtle glowing blueprint corner brackets */}
+        <div className="pointer-events-none absolute inset-2.5">
+          <span className="absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 border-cyan-300/60 rounded-tl-md" />
+          <span className="absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 border-cyan-300/60 rounded-tr-md" />
+          <span className="absolute bottom-0 left-0 w-4 h-4 border-b-2 border-l-2 border-cyan-300/40 rounded-bl-md" />
+          <span className="absolute bottom-0 right-0 w-4 h-4 border-b-2 border-r-2 border-cyan-300/40 rounded-br-md" />
+        </div>
+
+        {/* Floating ambient cyan/amber particles */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           {HOLO_PARTICLES.map((p, i) => (
             <span
               key={i}
-              className={`absolute rounded-full ${p.size} ${p.color} blur-[0.5px] animate-holo-float`}
+              className={`absolute rounded-full ${p.size} ${p.color} shadow-[0_0_8px_rgba(34,211,238,0.9)] animate-holo-float`}
               style={{
                 left: p.left,
                 bottom: p.bottom,
@@ -221,29 +285,31 @@ function HologramVideoShowcase() {
           ))}
         </div>
 
-        {/* Soft cinema vignette for crisp HUD legibility */}
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(17,17,17,0.55)_0%,transparent_28%,transparent_60%,rgba(17,17,17,0.88)_100%)]" />
+        {/* Soft edge vignette for crisp HUD legibility */}
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(6,17,25,0.6)_0%,transparent_28%,transparent_58%,rgba(6,17,25,0.9)_100%)]" />
 
         {/* Top HUD Bar */}
         <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#111111]/70 backdrop-blur-md border border-white/15 text-[10px] font-semibold text-white">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#06131C]/75 backdrop-blur-md border border-cyan-300/30 text-[10px] font-semibold text-cyan-100">
             <span
               className={`w-2 h-2 rounded-full ${
-                playing ? 'bg-[#F27645] animate-pulse' : 'bg-[#89817B]'
+                playing
+                  ? 'bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.95)] animate-pulse'
+                  : 'bg-[#89817B]'
               }`}
             />
-            <span>{playing ? 'LIVE REEL · AI HOLOGRAM' : 'PAUSED'}</span>
+            <span>{playing ? 'HOLOGRAM LIVE · AI SYSTEM' : 'PAUSED'}</span>
           </div>
 
           <div className="flex items-center gap-1.5">
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#111111]/70 backdrop-blur-md border border-white/15 text-[10px] font-semibold text-[#FCF8F4]">
-              <Cpu className="w-3 h-3 text-[#F27645]" />
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#06131C]/75 backdrop-blur-md border border-cyan-300/25 text-[10px] font-semibold text-cyan-50">
+              <Cpu className="w-3 h-3 text-amber-300" />
               groq:openai/gpt-oss-120b
             </span>
             <button
               type="button"
               onClick={() => setPlaying((p) => !p)}
-              className="w-7 h-7 rounded-full bg-[#111111]/75 backdrop-blur-md border border-white/20 text-white flex items-center justify-center hover:bg-[#F27645] hover:border-[#F27645] transition-colors"
+              className="w-7 h-7 rounded-full bg-[#06131C]/80 backdrop-blur-md border border-cyan-300/35 text-cyan-100 flex items-center justify-center hover:bg-cyan-400 hover:text-[#061119] hover:border-cyan-300 transition-colors"
               aria-label={playing ? 'Pause hologram animation' : 'Play hologram animation'}
               title={playing ? 'Pause animation' : 'Play animation'}
             >
@@ -253,21 +319,21 @@ function HologramVideoShowcase() {
         </div>
 
         {/* Bottom Animated Reel Overlay */}
-        <div className="absolute bottom-3 left-3 right-3 rounded-2xl bg-[#111111]/75 backdrop-blur-md border border-white/15 p-3.5 overflow-hidden">
+        <div className="absolute bottom-3 left-3 right-3 rounded-2xl bg-[#06131C]/80 backdrop-blur-md border border-cyan-300/25 p-3.5 overflow-hidden">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2 mb-0.5">
-                <span className="text-[10px] font-mono font-bold text-[#F6A786]">
+                <span className="text-[10px] font-mono font-bold text-cyan-300">
                   {scene.code}
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-[#F27645]/20 text-[#F6A786] text-[9px] font-bold uppercase tracking-wider">
+                <span className="px-2 py-0.5 rounded-full bg-cyan-400/15 border border-cyan-300/25 text-amber-200 text-[9px] font-bold uppercase tracking-wider">
                   {scene.badge}
                 </span>
               </div>
               <p className="text-xs sm:text-[13px] font-bold font-display text-white truncate">
                 {scene.title}
               </p>
-              <p className="text-[11px] text-[#C7BFB9] truncate">{scene.detail}</p>
+              <p className="text-[11px] text-cyan-100/75 truncate">{scene.detail}</p>
             </div>
 
             {/* Scene selector dots */}
@@ -279,7 +345,9 @@ function HologramVideoShowcase() {
                   onClick={() => setSceneIdx(idx)}
                   aria-label={`Show scene ${idx + 1}: ${s.title}`}
                   className={`h-1.5 rounded-full transition-all ${
-                    idx === sceneIdx ? 'w-5 bg-[#F27645]' : 'w-1.5 bg-white/30 hover:bg-white/60'
+                    idx === sceneIdx
+                      ? 'w-5 bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.8)]'
+                      : 'w-1.5 bg-cyan-100/30 hover:bg-cyan-100/60'
                   }`}
                 />
               ))}
@@ -287,10 +355,12 @@ function HologramVideoShowcase() {
           </div>
 
           {/* Looping progress scrubber */}
-          <div className="mt-2.5 h-[2px] w-full rounded-full bg-white/15 overflow-hidden">
+          <div className="mt-2.5 h-[2px] w-full rounded-full bg-cyan-100/15 overflow-hidden">
             <div
               key={`${sceneIdx}-${playing}`}
-              className={`h-full rounded-full bg-[#F27645] ${playing ? 'animate-reel-progress' : ''}`}
+              className={`h-full rounded-full bg-gradient-to-r from-cyan-400 via-cyan-200 to-amber-300 ${
+                playing ? 'animate-reel-progress' : ''
+              }`}
               style={!playing ? { width: '50%' } : undefined}
             />
           </div>

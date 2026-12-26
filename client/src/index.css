@@ -152,21 +152,66 @@
   }
 }
 
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes spinSlowReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes holoFlicker {
+  0%, 100% {
+    opacity: 0.9;
+  }
+  48% {
+    opacity: 0.95;
+  }
+  50% {
+    opacity: 0.78;
+  }
+  52% {
+    opacity: 0.96;
+  }
+}
+
 .animate-hero-kenburns {
   animation: heroKenBurns 20s ease-in-out infinite;
   will-change: transform;
 }
 
 .animate-holo-scan {
-  animation: holoScan 5.5s linear infinite;
+  animation: holoScan 4.8s linear infinite;
 }
 
 .animate-holo-pulse {
-  animation: holoPulse 4s ease-in-out infinite;
+  animation: holoPulse 3.6s ease-in-out infinite;
 }
 
 .animate-holo-float {
   animation: holoFloat 4.8s ease-in infinite;
+}
+
+.animate-spin-slow {
+  animation: spinSlow 24s linear infinite;
+}
+
+.animate-spin-slow-reverse {
+  animation: spinSlowReverse 18s linear infinite;
+}
+
+.animate-holo-flicker {
+  animation: holoFlicker 7s ease-in-out infinite;
 }
 
 .animate-reel-progress {
@@ -177,7 +222,10 @@
   .animate-hero-kenburns,
   .animate-holo-scan,
   .animate-holo-pulse,
-  .animate-holo-float {
+  .animate-holo-float,
+  .animate-spin-slow,
+  .animate-spin-slow-reverse,
+  .animate-holo-flicker {
     animation: none;
   }
 }
