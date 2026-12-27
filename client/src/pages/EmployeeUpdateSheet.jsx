@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
   Lock,
@@ -34,13 +34,21 @@ export function unlockStorageKey(projectId) {
 export default function EmployeeUpdateSheet() {
   const { projectId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { subscribe, pushToast } = useSync();
 
+  const initialNavSheet =
+    location.state?.unlockedSheet &&
+    String(location.state.unlockedSheet.project?.id) === String(projectId)
+      ? location.state.unlockedSheet
+      : null;
+
   const [unlockToken, setUnlockToken] = useState(
-    () => sessionStorage.getItem(unlockStorageKey(projectId)) || ''
+    () => initialNavSheet?.unlockToken || sessionStorage.getItem(unlockStorageKey(projectId)) || ''
   );
-  const [sheet, setSheet] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const skipNextFetchRef = useRef(Boolean(initialNavSheet));
+  const [sheet, setSheet] = useState(initialNavSheet);
+  const [loading, setLoading] = useState(!initialNavSheet);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -49,15 +57,19 @@ export default function EmployeeUpdateSheet() {
   const [gatePassword, setGatePassword] = useState('');
   const [verifying, setVerifying] = useState(false);
 
-  const [updateForm, setUpdateForm] = useState({
-    taskId: '',
-    workCompleted: '',
-    completionPct: 50,
-    hoursSpent: 2,
-    remainingWork: '',
-    blockers: '',
-    status: 'IN_PROGRESS',
-    updateDate: todayIso(),
+  const [updateForm, setUpdateForm] = useState(() => {
+    const first =
+      initialNavSheet?.tasks?.find((t) => t.status !== 'COMPLETED') || initialNavSheet?.tasks?.[0];
+    return {
+      taskId: first ? String(first.id) : '',
+      workCompleted: '',
+      completionPct: first ? first.completion_pct : 50,
+      hoursSpent: 2,
+      remainingWork: '',
+      blockers: '',
+      status: first ? (first.status === 'NOT_STARTED' ? 'IN_PROGRESS' : first.status) : 'IN_PROGRESS',
+      updateDate: todayIso(),
+    };
   });
 
   const loadSheet = useCallback(
@@ -88,10 +100,15 @@ export default function EmployeeUpdateSheet() {
           };
         });
       } catch (err) {
-        sessionStorage.removeItem(unlockStorageKey(projectId));
-        setUnlockToken('');
-        setSheet(null);
-        setError(err.message || 'Please verify the Project ID and password to unlock this update sheet.');
+        if (err.status === 401 || err.status === 403 || err.status === 404) {
+          sessionStorage.removeItem(unlockStorageKey(projectId));
+          setUnlockToken('');
+          setSheet(null);
+        }
+        setError(
+          err.message ||
+            'Please verify the Product ID and password to unlock this update sheet.'
+        );
       } finally {
         setLoading(false);
       }
@@ -100,6 +117,11 @@ export default function EmployeeUpdateSheet() {
   );
 
   useEffect(() => {
+    if (skipNextFetchRef.current) {
+      skipNextFetchRef.current = false;
+      setLoading(false);
+      return;
+    }
     loadSheet(unlockToken);
   }, [unlockToken, loadSheet]);
 
@@ -131,9 +153,23 @@ export default function EmployeeUpdateSheet() {
         return;
       }
       sessionStorage.setItem(unlockStorageKey(projectId), res.unlockToken);
+      skipNextFetchRef.current = true;
       setUnlockToken(res.unlockToken);
       setGatePassword('');
       setSheet(res);
+      setUpdateForm((prev) => {
+        if (prev.taskId && res.tasks?.some((t) => String(t.id) === String(prev.taskId))) {
+          return prev;
+        }
+        const first = res.tasks?.find((t) => t.status !== 'COMPLETED') || res.tasks?.[0];
+        if (!first) return prev;
+        return {
+          ...prev,
+          taskId: String(first.id),
+          completionPct: first.completion_pct,
+          status: first.status === 'NOT_STARTED' ? 'IN_PROGRESS' : first.status,
+        };
+      });
       pushToast(`Unlocked update sheet for ${res.project.code}`, 'success');
     } catch (err) {
       setError(err.message || 'Verification failed. Please check the Project ID and password.');
@@ -183,6 +219,7 @@ export default function EmployeeUpdateSheet() {
           blockers: updateForm.blockers.trim(),
           status: updateForm.status,
           updateDate: updateForm.updateDate,
+          unlockToken,
         },
       });
       pushToast(
@@ -247,17 +284,17 @@ export default function EmployeeUpdateSheet() {
             </div>
             <div>
               <h2 className="text-lg font-extrabold font-display text-[#242321]">
-                Project Credentials Required
+                Product Credentials Required
               </h2>
               <p className="text-xs text-[#89817B]">
-                Verify Project ID &amp; password to access the daily update sheet.
+                Enter the Product ID &amp; Password emailed to you on assignment.
               </p>
             </div>
           </div>
 
           <form onSubmit={handleUnlockHere} className="space-y-4">
             <div>
-              <label className="label">Project ID</label>
+              <label className="label">Product / Project ID</label>
               <input
                 className="input font-mono uppercase"
                 placeholder="e.g. EBP-401"
@@ -267,7 +304,7 @@ export default function EmployeeUpdateSheet() {
               />
             </div>
             <div>
-              <label className="label">Project Password</label>
+              <label className="label">Product / Project Password</label>
               <div className="relative">
                 <KeyRound className="w-4 h-4 text-[#AAA19A] absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input

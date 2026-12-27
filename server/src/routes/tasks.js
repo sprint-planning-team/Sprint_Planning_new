@@ -28,7 +28,7 @@ router.get('/my-workspace', requireRole('EMPLOYEE'), async (req, res, next) => {
        JOIN sprints s ON s.id = tk.sprint_id
        JOIN teams t ON t.id = p.team_id
        LEFT JOIN allocation_explanations ae ON ae.task_id = tk.id
-       WHERE ta.employee_id = $1 AND p.status IN ('ACTIVE', 'DELAYED', 'COMPLETED')
+       WHERE ta.employee_id = $1 AND p.organization_id = $2 AND p.status IN ('ACTIVE', 'DELAYED', 'COMPLETED')
        ORDER BY
          CASE tk.status
            WHEN 'BLOCKED' THEN 1
@@ -37,7 +37,7 @@ router.get('/my-workspace', requireRole('EMPLOYEE'), async (req, res, next) => {
            ELSE 4
          END,
          tk.due_date ASC`,
-      [userId]
+      [userId, req.user.organization_id]
     );
 
     const tasks = rawTasks.map((tk) => ({

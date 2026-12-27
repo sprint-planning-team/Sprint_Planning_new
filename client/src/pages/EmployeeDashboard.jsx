@@ -98,7 +98,7 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
       sessionStorage.setItem(unlockStorageKey(res.project.id), res.unlockToken);
       setUnlockModalOpen(false);
       pushToast(`Verified ${res.project.code} — opening update sheet`, 'success');
-      navigate(`/employee/update/${res.project.id}`);
+      navigate(`/employee/update/${res.project.id}`, { state: { unlockedSheet: res } });
     } catch (err) {
       setGateError(err.message || 'Invalid Project ID or password.');
     } finally {
@@ -299,7 +299,7 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
                           Daily Update Sheet is Locked
                         </h3>
                         <p className="text-xs text-[#6B4A3A] mt-0.5 leading-relaxed">
-                          To update progress, enter your Project ID and project password provided by your Team Leader.
+                          Enter the Product ID and Password emailed to you when assigned to this sprint or task.
                         </p>
                       </div>
                       <button
@@ -454,7 +454,7 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
       >
         <form onSubmit={handleUnlockProject} className="space-y-4">
           <p className="text-xs text-[#55514D] leading-relaxed">
-            Enter the <strong>Project ID</strong> and <strong>project password</strong> provided by your Team Leader to navigate to the update sheet.
+            Enter the <strong>Product / Project ID</strong> and <strong>Product Password</strong> sent to your email when you were assigned to this task or sprint.
           </p>
 
           {gateError && (
@@ -462,7 +462,7 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
           )}
 
           <div>
-            <label className="label">Project ID *</label>
+            <label className="label">Product / Project ID *</label>
             <input
               className="input font-mono uppercase"
               placeholder="e.g. EBP-401"
@@ -474,7 +474,7 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
           </div>
 
           <div>
-            <label className="label">Project Password *</label>
+            <label className="label">Product / Project Password *</label>
             <div className="relative">
               <KeyRound className="w-4 h-4 text-[#AAA19A] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input

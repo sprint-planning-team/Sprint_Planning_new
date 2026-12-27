@@ -22,6 +22,15 @@ const {
 } = require('../services/allocationEngine');
 const { recalculateProjectMetrics } = require('../services/progressService');
 const { logActivity } = require('../services/activityService');
+const {
+  encryptCredential,
+  decryptCredential,
+  generateProjectPassword,
+} = require('../services/credentialCrypto');
+const {
+  sendProductAssignmentEmail,
+  summarizeDispatch,
+} = require('../services/emailService');
 const { broadcastProjectSync } = require('../services/wsHub');
 
 const router = express.Router();
@@ -44,9 +53,110 @@ async function generateProjectCode(name) {
   return exists ? `${prefix}-${Date.now().toString().slice(-4)}` : candidate;
 }
 
+function getProjectMemberOptions(project) {
+  return {
+    includeAllOrg: Boolean(Number(project?.include_all_org_employees || 0)),
+    organizationId: project?.organization_id || null,
+  };
+}
+
 function generateAccessPassword() {
-  const token = crypto.randomBytes(3).toString('hex').toUpperCase();
-  return `SIQ-${token}`;
+  return generateProjectPassword();
+}
+
+async function ensureAndGetProjectPassword(project) {
+  let plain = decryptCredential(project.access_password_enc);
+  if (plain) return plain;
+  // Legacy project created before encrypted credential storage — generate and store cleanly
+  plain = generateAccessPassword();
+  const hash = bcrypt.hashSync(plain, 10);
+  const enc = encryptCredential(plain);
+  await query(
+    `UPDATE projects SET access_password_hash = $1, access_password_enc = $2, updated_at = NOW() WHERE id = $3`,
+    [hash, enc, project.id]
+  );
+  return plain;
+}
+
+/**
+ * Send Product ID & Product Password emails to employees assigned to task(s)/sprint(s).
+ * Never throws so core DB mutations remain committed even if SMTP is temporarily unreachable.
+ */
+async function dispatchProductCredentials({
+  project,
+  employeeIds = null,
+  taskIds = null,
+  reason = 'TASK_ASSIGNED',
+}) {
+  try {
+    const accessPassword = await ensureAndGetProjectPassword(project);
+    const orgRow = await queryOne(`SELECT name FROM organizations WHERE id = $1`, [
+      project.organization_id,
+    ]);
+    const organizationName = orgRow?.name || 'Your Organization';
+
+    const params = [project.id, project.organization_id];
+    let filterSql = '';
+    if (Array.isArray(employeeIds) && employeeIds.length > 0) {
+      params.push(employeeIds);
+      filterSql += ` AND ta.employee_id = ANY($${params.length}::int[])`;
+    }
+    if (Array.isArray(taskIds) && taskIds.length > 0) {
+      params.push(taskIds);
+      filterSql += ` AND tk.id = ANY($${params.length}::int[])`;
+    }
+
+    const rows = await queryAll(
+      `SELECT u.id AS employee_id, u.full_name, u.email,
+              tk.id AS task_id, tk.task_code, tk.title, tk.due_date,
+              s.sprint_number, s.name AS sprint_name
+       FROM task_assignments ta
+       JOIN tasks tk ON tk.id = ta.task_id
+       JOIN sprints s ON s.id = tk.sprint_id
+       JOIN users u ON u.id = ta.employee_id
+       WHERE tk.project_id = $1
+         AND u.organization_id = $2
+         AND u.is_active = 1
+         ${filterSql}
+       ORDER BY u.id ASC, s.sprint_number ASC, tk.sort_order ASC`,
+      params
+    );
+
+    const byEmployee = new Map();
+    for (const r of rows) {
+      if (!byEmployee.has(r.employee_id)) {
+        byEmployee.set(r.employee_id, {
+          employee: { id: r.employee_id, full_name: r.full_name, email: r.email },
+          tasks: [],
+        });
+      }
+      byEmployee.get(r.employee_id).tasks.push({
+        task_code: r.task_code,
+        title: r.title,
+        due_date: r.due_date,
+        sprint_name: `Sprint ${r.sprint_number}: ${r.sprint_name}`,
+      });
+    }
+
+    const results = [];
+    for (const { employee, tasks } of byEmployee.values()) {
+      const res = await sendProductAssignmentEmail({
+        organizationId: project.organization_id,
+        organizationName,
+        employee,
+        project,
+        accessPassword,
+        tasks,
+        reason,
+      });
+      results.push(res);
+    }
+
+    return summarizeDispatch(results);
+  } catch (err) {
+    console.error('[Credential Dispatch Error]', err.message);
+    return summarizeDispatch([]);
+  }
 }
 
 async function hydrateProject(projectId) {
@@ -66,6 +176,7 @@ async function hydrateProject(projectId) {
   if (!project) return null;
   project.has_access_password = Boolean(project.access_password_hash);
   delete project.access_password_hash;
+  delete project.access_password_enc;
 
   const abstractRow = await queryOne(
     `SELECT * FROM project_abstracts WHERE project_id = $1 ORDER BY id DESC LIMIT 1`,
@@ -169,7 +280,8 @@ async function hydrateProject(projectId) {
     tasks: tasksBySprint.get(s.id) || [],
   }));
 
-  const teamMembers = await getTeamMemberProfiles(project.team_id, projectId);
+  const memberOpts = getProjectMemberOptions(project);
+  const teamMembers = await getTeamMemberProfiles(project.team_id, projectId, memberOpts);
   const employeeProgressMap = new Map();
   for (const t of formattedTasks) {
     if (!t.assignee_id) continue;
@@ -219,10 +331,11 @@ async function hydrateProject(projectId) {
   );
   const activity = activityRows.map((a) => ({ ...a, metadata: safeJsonParse(a.metadata_json, {}) }));
 
-  const validation = await validateProjectAssignments(projectId, project.team_id);
+  const validation = await validateProjectAssignments(projectId, project.team_id, null, memberOpts);
 
   return {
     ...project,
+    include_all_org_employees: Boolean(Number(project.include_all_org_employees || 0)),
     is_delayed: Boolean(project.is_delayed),
     abstract: abstractRow
       ? {
@@ -242,9 +355,10 @@ async function hydrateProject(projectId) {
   };
 }
 
-// GET /api/projects — list projects scoped strictly by role
+// GET /api/projects — list projects scoped strictly by organization AND role
 router.get('/', async (req, res, next) => {
   try {
+    const orgId = req.user.organization_id;
     let rows;
     if (req.user.role === 'COMPANY_HEAD') {
       rows = await queryAll(
@@ -256,10 +370,12 @@ router.get('/', async (req, res, next) => {
          FROM projects p
          JOIN teams t ON t.id = p.team_id
          LEFT JOIN users u ON u.id = t.leader_id
-         ORDER BY p.updated_at DESC`
+         WHERE p.organization_id = $1
+         ORDER BY p.updated_at DESC`,
+        [orgId]
       );
     } else if (req.user.role === 'TEAM_LEADER') {
-      const teamIds = await getManagedTeamIds(req.user.id);
+      const teamIds = await getManagedTeamIds(req.user.id, orgId);
       if (teamIds.length === 0) return res.json({ projects: [] });
       rows = await queryAll(
         `SELECT p.*, t.name AS team_name, u.full_name AS leader_name,
@@ -270,9 +386,9 @@ router.get('/', async (req, res, next) => {
          FROM projects p
          JOIN teams t ON t.id = p.team_id
          LEFT JOIN users u ON u.id = t.leader_id
-         WHERE p.team_id = ANY($1::int[]) OR p.created_by = $2
+         WHERE p.organization_id = $3 AND (p.team_id = ANY($1::int[]) OR p.created_by = $2)
          ORDER BY p.updated_at DESC`,
-        [teamIds, req.user.id]
+        [teamIds, req.user.id, orgId]
       );
     } else {
       rows = await queryAll(
@@ -286,12 +402,20 @@ router.get('/', async (req, res, next) => {
          LEFT JOIN users u ON u.id = t.leader_id
          JOIN tasks tk2 ON tk2.project_id = p.id
          JOIN task_assignments ta2 ON ta2.task_id = tk2.id AND ta2.employee_id = $4
+         WHERE p.organization_id = $5
          ORDER BY p.updated_at DESC`,
-        [req.user.id, req.user.id, req.user.id, req.user.id]
+        [req.user.id, req.user.id, req.user.id, req.user.id, orgId]
       );
     }
 
-    res.json({ projects: rows });
+    const safeRows = rows.map((p) => {
+      const copy = { ...p };
+      delete copy.access_password_hash;
+      delete copy.access_password_enc;
+      return copy;
+    });
+
+    res.json({ projects: safeRows });
   } catch (err) {
     next(err);
   }
@@ -317,7 +441,7 @@ router.post('/', requireRole('TEAM_LEADER'), upload.single('abstractFile'), asyn
       throw new HttpError(400, 'Deadline must be after the project start date.');
     }
 
-    const managedTeams = await getManagedTeamIds(req.user.id);
+    const managedTeams = await getManagedTeamIds(req.user.id, req.user.organization_id);
     if (!managedTeams.includes(teamId)) {
       throw new HttpError(403, 'You can only create projects for your assigned teams.');
     }
@@ -335,7 +459,14 @@ router.post('/', requireRole('TEAM_LEADER'), upload.single('abstractFile'), asyn
       throw new HttpError(400, 'Please provide a project abstract (at least 25 characters) or upload a PDF/TXT file.');
     }
 
-    const members = await getTeamMemberProfiles(teamId);
+    const rawIncludeAll = req.body?.includeAllOrgEmployees ?? req.body?.include_all_org_employees;
+    const includeAllOrgEmployees =
+      rawIncludeAll === true || rawIncludeAll === 'true' || rawIncludeAll === 1 || rawIncludeAll === '1';
+
+    const members = await getTeamMemberProfiles(teamId, null, {
+      includeAllOrg: includeAllOrgEmployees,
+      organizationId: req.user.organization_id,
+    });
     const teamSkills = Array.from(
       new Set(members.flatMap((m) => m.skills.map((s) => s.skill_name)))
     );
@@ -360,13 +491,27 @@ router.post('/', requireRole('TEAM_LEADER'), upload.single('abstractFile'), asyn
     }
     const projectAccessPassword = rawAccessPassword || generateAccessPassword();
     const accessPasswordHash = bcrypt.hashSync(projectAccessPassword, 10);
+    const accessPasswordEnc = encryptCredential(projectAccessPassword);
 
     const projectId = await runTransaction(async () => {
       const insertProj = await queryOne(
-        `INSERT INTO projects (name, code, description, team_id, created_by, start_date, deadline, status, ai_provider_used, access_password_hash)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'PLANNING', $8, $9)
+        `INSERT INTO projects (organization_id, name, code, description, team_id, created_by, start_date, deadline, status, ai_provider_used, access_password_hash, access_password_enc, include_all_org_employees)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PLANNING', $9, $10, $11, $12)
          RETURNING id`,
-        [name, projectCode, description, teamId, req.user.id, startDate, deadline, aiResult.provider, accessPasswordHash]
+        [
+          req.user.organization_id,
+          name,
+          projectCode,
+          description,
+          teamId,
+          req.user.id,
+          startDate,
+          deadline,
+          aiResult.provider,
+          accessPasswordHash,
+          accessPasswordEnc,
+          includeAllOrgEmployees ? 1 : 0,
+        ]
       );
 
       const newProjectId = insertProj.id;
@@ -428,8 +573,10 @@ router.post('/', requireRole('TEAM_LEADER'), upload.single('abstractFile'), asyn
         action: 'PROJECT_CREATED',
         entityType: 'PROJECT',
         entityId: newProjectId,
-        summary: `Created project "${name}" (${projectCode}) with ${aiResult.sprints.length} AI-generated sprints via ${aiResult.provider}.`,
-        metadata: { provider: aiResult.provider, sourceFilename, fileType },
+        summary: `Created project "${name}" (${projectCode}) with ${aiResult.sprints.length} AI-generated sprints via ${aiResult.provider}${
+          includeAllOrgEmployees ? ` (all ${members.length} organization employees included)` : ''
+        }.`,
+        metadata: { provider: aiResult.provider, sourceFilename, fileType, includeAllOrgEmployees },
       });
 
       return newProjectId;
@@ -457,7 +604,7 @@ router.put('/:id/access-password', requireRole('TEAM_LEADER'), async (req, res, 
       throw new HttpError(403, 'You do not have permission to manage this project password.');
     }
 
-    const project = await queryOne(`SELECT id, code, name FROM projects WHERE id = $1`, [projectId]);
+    const project = await queryOne(`SELECT id, organization_id, code, name FROM projects WHERE id = $1`, [projectId]);
     if (!project) throw new HttpError(404, 'Project not found.');
 
     const rawPassword = String(req.body?.password || '').trim();
@@ -466,10 +613,11 @@ router.put('/:id/access-password', requireRole('TEAM_LEADER'), async (req, res, 
     }
     const newPassword = rawPassword || generateAccessPassword();
     const hash = bcrypt.hashSync(newPassword, 10);
+    const enc = encryptCredential(newPassword);
 
     await query(
-      `UPDATE projects SET access_password_hash = $1, updated_at = NOW() WHERE id = $2`,
-      [hash, projectId]
+      `UPDATE projects SET access_password_hash = $1, access_password_enc = $2, updated_at = NOW() WHERE id = $3`,
+      [hash, enc, projectId]
     );
 
     await logActivity({
@@ -481,12 +629,158 @@ router.put('/:id/access-password', requireRole('TEAM_LEADER'), async (req, res, 
       summary: `${req.user.full_name} updated the employee update-sheet password for ${project.code}.`,
     });
 
+    const emailDispatch = await dispatchProductCredentials({
+      project: { ...project, access_password_enc: enc },
+      reason: 'PASSWORD_ROTATED',
+    });
+
     res.json({
       projectId,
       projectCode: project.code,
       accessPassword: newPassword,
       has_access_password: true,
+      emailDispatch,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/projects/:id/send-credentials — manually send/resend Product ID & Password to assigned employees
+router.post('/:id/send-credentials', requireRole('TEAM_LEADER'), async (req, res, next) => {
+  try {
+    const projectId = parsePositiveInt(req.params.id, 'project ID');
+    if (!(await canManageProject(req.user, projectId))) {
+      throw new HttpError(403, 'You do not have permission to send credentials for this project.');
+    }
+    const project = await queryOne(
+      `SELECT id, organization_id, code, name, access_password_enc FROM projects WHERE id = $1`,
+      [projectId]
+    );
+    if (!project) throw new HttpError(404, 'Project not found.');
+
+    const employeeIds = Array.isArray(req.body?.employeeIds)
+      ? req.body.employeeIds.map(Number).filter((n) => Number.isInteger(n) && n > 0)
+      : null;
+
+    const emailDispatch = await dispatchProductCredentials({
+      project,
+      employeeIds,
+      reason: 'MANUAL_RESEND',
+    });
+
+    await logActivity({
+      projectId,
+      actor: req.user,
+      action: 'CREDENTIALS_EMAILED',
+      entityType: 'PROJECT',
+      entityId: projectId,
+      summary: `${req.user.full_name} dispatched Product ID & Password emails to ${emailDispatch.total} assigned employee(s).`,
+      metadata: { emailDispatch },
+    });
+
+    res.json({ projectId, projectCode: project.code, emailDispatch });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT /api/projects/:id/member-scope — toggle whether all organization employees can be assigned to this project
+router.put('/:id/member-scope', requireRole('TEAM_LEADER'), async (req, res, next) => {
+  try {
+    const projectId = parsePositiveInt(req.params.id, 'project ID');
+    if (!(await canManageProject(req.user, projectId))) {
+      throw new HttpError(403, 'You do not have permission to update this project member scope.');
+    }
+    const project = await queryOne(
+      `SELECT id, organization_id, code, name, team_id, include_all_org_employees FROM projects WHERE id = $1`,
+      [projectId]
+    );
+    if (!project) throw new HttpError(404, 'Project not found.');
+
+    const raw = req.body?.includeAllOrgEmployees ?? req.body?.include_all_org_employees;
+    const includeAll = raw === true || raw === 'true' || raw === 1 || raw === '1';
+
+    await query(
+      `UPDATE projects SET include_all_org_employees = $1, updated_at = NOW() WHERE id = $2`,
+      [includeAll ? 1 : 0, projectId]
+    );
+
+    await logActivity({
+      projectId,
+      actor: req.user,
+      action: 'PROJECT_MEMBER_SCOPE_UPDATED',
+      entityType: 'PROJECT',
+      entityId: projectId,
+      summary: includeAll
+        ? `${req.user.full_name} added all organization employees to ${project.code}.`
+        : `${req.user.full_name} restricted ${project.code} back to its assigned team.`,
+    });
+
+    const updated = await hydrateProject(projectId);
+    res.json({ project: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/projects/:id/notifications — org-scoped email notification audit log (passwords masked)
+router.get('/:id/notifications', requireRole('TEAM_LEADER', 'COMPANY_HEAD'), async (req, res, next) => {
+  try {
+    const projectId = parsePositiveInt(req.params.id, 'project ID');
+    if (!(await canViewProject(req.user, projectId))) {
+      throw new HttpError(403, 'You do not have access to this project.');
+    }
+    const notifications = await queryAll(
+      `SELECT en.id, en.recipient_email, en.email_type, en.subject, en.body_masked,
+              en.delivery_status, en.error_message, en.created_at, u.full_name AS recipient_name
+       FROM email_notifications en
+       LEFT JOIN users u ON u.id = en.recipient_user_id
+       WHERE en.project_id = $1 AND en.organization_id = $2
+       ORDER BY en.created_at DESC, en.id DESC
+       LIMIT 50`,
+      [projectId, req.user.organization_id]
+    );
+    res.json({ notifications });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT /api/projects/:id/member-scope — toggle whether all organization employees can be assigned to this project
+router.put('/:id/member-scope', requireRole('TEAM_LEADER'), async (req, res, next) => {
+  try {
+    const projectId = parsePositiveInt(req.params.id, 'project ID');
+    if (!(await canManageProject(req.user, projectId))) {
+      throw new HttpError(403, 'You do not have permission to update this project member scope.');
+    }
+    const project = await queryOne(
+      `SELECT id, organization_id, code, name, team_id, include_all_org_employees FROM projects WHERE id = $1`,
+      [projectId]
+    );
+    if (!project) throw new HttpError(404, 'Project not found.');
+
+    const raw = req.body?.includeAllOrgEmployees ?? req.body?.include_all_org_employees;
+    const includeAll = raw === true || raw === 'true' || raw === 1 || raw === '1';
+
+    await query(
+      `UPDATE projects SET include_all_org_employees = $1, updated_at = NOW() WHERE id = $2`,
+      [includeAll ? 1 : 0, projectId]
+    );
+
+    await logActivity({
+      projectId,
+      actor: req.user,
+      action: 'PROJECT_MEMBER_SCOPE_UPDATED',
+      entityType: 'PROJECT',
+      entityId: projectId,
+      summary: includeAll
+        ? `${req.user.full_name} added all organization employees to ${project.code}.`
+        : `${req.user.full_name} restricted ${project.code} back to its assigned team.`,
+    });
+
+    const updated = await hydrateProject(projectId);
+    res.json({ project: updated });
   } catch (err) {
     next(err);
   }
@@ -681,7 +975,7 @@ router.put('/:id/plan', async (req, res, next) => {
 
     await recalculateProjectMetrics(projectId);
     const updated = await hydrateProject(projectId);
-    broadcastProjectSync(projectId, updated.team_id, [], 'project:updated', { action: 'plan_updated' });
+    broadcastProjectSync(projectId, updated.team_id, [], 'project:updated', { action: 'plan_updated' }, existing.organization_id);
     res.json({ project: updated });
   } catch (err) {
     next(err);
@@ -698,7 +992,7 @@ router.post('/:id/allocate', async (req, res, next) => {
     const project = await queryOne(`SELECT * FROM projects WHERE id = $1`, [projectId]);
     if (!project) throw new HttpError(404, 'Project not found.');
 
-    const result = await computeProjectAllocation(projectId, project.team_id);
+    const result = await computeProjectAllocation(projectId, project.team_id, getProjectMemberOptions(project));
 
     await runTransaction(async () => {
       await persistAllocationResults(projectId, req.user.id, result);
@@ -718,7 +1012,16 @@ router.post('/:id/allocate', async (req, res, next) => {
     });
 
     const updated = await hydrateProject(projectId);
-    res.json({ project: updated, allocation: result });
+    const assignedEmployeeIds = Array.from(new Set(result.assignments.map((a) => a.employee_id).filter(Boolean)));
+    const emailDispatch =
+      assignedEmployeeIds.length > 0
+        ? await dispatchProductCredentials({
+            project,
+            employeeIds: assignedEmployeeIds,
+            reason: 'SPRINT_ALLOCATED',
+          })
+        : null;
+    res.json({ project: updated, allocation: result, emailDispatch });
   } catch (err) {
     next(err);
   }
@@ -753,7 +1056,7 @@ router.put('/:id/assignments/:taskId', async (req, res, next) => {
         employee_id: row.task_id === taskId ? employeeId : row.employee_id,
       }));
 
-      const validation = await validateProjectAssignments(projectId, project.team_id, currentTasks);
+      const validation = await validateProjectAssignments(projectId, project.team_id, currentTasks, getProjectMemberOptions(project));
       const blockingErrors = validation.errors.filter(
         (e) => e.type === 'CAPACITY_EXCEEDED' || e.type === 'INVALID_ASSIGNEE'
       );
@@ -792,7 +1095,7 @@ router.put('/:id/assignments/:taskId', async (req, res, next) => {
           [taskId, employeeId, req.user.id]
         );
 
-        const exp = await recalculateManualAssignmentExplanation(projectId, project.team_id, taskId, employeeId);
+        const exp = await recalculateManualAssignmentExplanation(projectId, project.team_id, taskId, employeeId, getProjectMemberOptions(project));
         const emp = await queryOne(`SELECT full_name FROM users WHERE id = $1`, [employeeId]);
         await logActivity({
           projectId,
@@ -807,8 +1110,16 @@ router.put('/:id/assignments/:taskId', async (req, res, next) => {
 
     const updated = await hydrateProject(projectId);
     const affected = employeeId ? [employeeId] : [];
-    broadcastProjectSync(projectId, project.team_id, affected, 'assignment:updated', { taskId, employeeId });
-    res.json({ project: updated });
+    const emailDispatch = employeeId
+      ? await dispatchProductCredentials({
+          project,
+          employeeIds: [employeeId],
+          taskIds: [taskId],
+          reason: 'TASK_ASSIGNED',
+        })
+      : null;
+    broadcastProjectSync(projectId, project.team_id, affected, 'assignment:updated', { taskId, employeeId }, project.organization_id);
+    res.json({ project: updated, emailDispatch });
   } catch (err) {
     next(err);
   }
@@ -823,7 +1134,7 @@ router.post('/:id/allocations/validate', async (req, res, next) => {
     }
     const project = await queryOne(`SELECT * FROM projects WHERE id = $1`, [projectId]);
     if (!project) throw new HttpError(404, 'Project not found.');
-    const validation = await validateProjectAssignments(projectId, project.team_id, req.body?.assignments || null);
+    const validation = await validateProjectAssignments(projectId, project.team_id, req.body?.assignments || null, getProjectMemberOptions(project));
     res.json({ validation });
   } catch (err) {
     next(err);
@@ -840,7 +1151,7 @@ router.post('/:id/approve', async (req, res, next) => {
     const project = await queryOne(`SELECT * FROM projects WHERE id = $1`, [projectId]);
     if (!project) throw new HttpError(404, 'Project not found.');
 
-    const validation = await validateProjectAssignments(projectId, project.team_id);
+    const validation = await validateProjectAssignments(projectId, project.team_id, null, getProjectMemberOptions(project));
     if (!validation.valid) {
       return res.status(422).json({
         error: 'Cannot approve sprint plan while deterministic validation errors exist.',
@@ -889,8 +1200,16 @@ router.post('/:id/approve', async (req, res, next) => {
     const assigneeIds = assigneeRows.map((r) => r.employee_id);
 
     const updated = await hydrateProject(projectId);
-    broadcastProjectSync(projectId, project.team_id, assigneeIds, 'project:approved', { name: project.name });
-    res.json({ project: updated });
+    const emailDispatch =
+      assigneeIds.length > 0
+        ? await dispatchProductCredentials({
+            project,
+            employeeIds: assigneeIds,
+            reason: 'PROJECT_LAUNCHED',
+          })
+        : null;
+    broadcastProjectSync(projectId, project.team_id, assigneeIds, 'project:approved', { name: project.name }, project.organization_id);
+    res.json({ project: updated, emailDispatch });
   } catch (err) {
     next(err);
   }
@@ -909,7 +1228,7 @@ router.delete('/:id', async (req, res, next) => {
       throw new HttpError(400, 'Only draft or planning projects can be deleted.');
     }
     await query(`DELETE FROM projects WHERE id = $1`, [projectId]);
-    broadcastProjectSync(projectId, project.team_id, [], 'project:deleted', { projectId });
+    broadcastProjectSync(projectId, project.team_id, [], 'project:deleted', { projectId }, project.organization_id);
     res.json({ message: 'Draft project deleted.' });
   } catch (err) {
     next(err);

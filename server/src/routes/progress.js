@@ -111,14 +111,14 @@ router.post('/verify-project', requireRole('EMPLOYEE'), async (req, res, next) =
     }
 
     const project = await queryOne(
-      `SELECT id, code, name, status, access_password_hash
+      `SELECT id, organization_id, code, name, status, access_password_hash
        FROM projects
-       WHERE UPPER(code) = $1
+       WHERE UPPER(code) = $1 AND organization_id = $2
        LIMIT 1`,
-      [projectCode]
+      [projectCode, req.user.organization_id]
     );
     if (!project) {
-      throw new HttpError(404, `No project found with ID "${projectCode}".`);
+      throw new HttpError(404, `No product/project found with ID "${projectCode}" in your organization.`);
     }
 
     const assigned = await queryOne(
@@ -199,12 +199,12 @@ router.post('/', requireRole('EMPLOYEE'), async (req, res, next) => {
     }
 
     const task = await queryOne(
-      `SELECT tk.*, p.team_id, p.name AS project_name, ta.employee_id
+      `SELECT tk.*, p.team_id, p.organization_id, p.name AS project_name, ta.employee_id
        FROM tasks tk
        JOIN projects p ON p.id = tk.project_id
        JOIN task_assignments ta ON ta.task_id = tk.id
-       WHERE tk.id = $1 AND ta.employee_id = $2`,
-      [taskId, req.user.id]
+       WHERE tk.id = $1 AND ta.employee_id = $2 AND p.organization_id = $3`,
+      [taskId, req.user.id, req.user.organization_id]
     );
 
     if (!task) {
@@ -282,16 +282,23 @@ router.post('/', requireRole('EMPLOYEE'), async (req, res, next) => {
       };
     });
 
-    broadcastProjectSync(task.project_id, task.team_id, [req.user.id], 'progress:updated', {
-      taskId,
-      taskCode: task.task_code,
-      projectName: task.project_name,
-      employeeName: req.user.full_name,
-      completionPct: effectiveCompletion,
-      sprintCompletionPct: result.updatedSprint?.completion_pct,
-      projectCompletionPct: result.updatedProject?.completion_pct,
-      status: effectiveStatus,
-    });
+    broadcastProjectSync(
+      task.project_id,
+      task.team_id,
+      [req.user.id],
+      'progress:updated',
+      {
+        taskId,
+        taskCode: task.task_code,
+        projectName: task.project_name,
+        employeeName: req.user.full_name,
+        completionPct: effectiveCompletion,
+        sprintCompletionPct: result.updatedSprint?.completion_pct,
+        projectCompletionPct: result.updatedProject?.completion_pct,
+        status: effectiveStatus,
+      },
+      task.organization_id
+    );
 
     res.status(201).json({
       update: result.entry,

@@ -26,23 +26,42 @@ function normalizeSkill(s) {
 }
 
 /**
- * Load all active team members along with skills, max capacity, and current active workload
- * across ALL projects (optionally excluding tasks belonging to a project being re-allocated).
+ * Load all active team members (or all active organization employees when
+ * options.includeAllOrg && options.organizationId is set) along with skills,
+ * max capacity, and current active workload across ALL projects.
  */
-async function getTeamMemberProfiles(teamId, excludeProjectId = null) {
-  const rows = await queryAll(
-    `SELECT DISTINCT u.id, u.employee_id, u.full_name, u.email, u.role, u.title,
-            u.experience_level, u.years_experience, u.avatar_color,
-            COALESCE(ec.max_capacity_hours, 80) AS max_capacity_hours,
-            COALESCE(ec.hours_per_day, 8) AS hours_per_day,
-            COALESCE(ec.working_days_per_week, 5) AS working_days_per_week
-     FROM users u
-     JOIN team_memberships tm ON tm.user_id = u.id
-     LEFT JOIN employee_capacity ec ON ec.user_id = u.id
-     WHERE tm.team_id = $1 AND u.is_active = 1 AND u.role = 'EMPLOYEE'
-     ORDER BY u.full_name ASC`,
-    [teamId]
-  );
+async function getTeamMemberProfiles(teamId, excludeProjectId = null, options = {}) {
+  const { includeAllOrg = false, organizationId = null } = options || {};
+
+  const rows =
+    includeAllOrg && organizationId
+      ? await queryAll(
+          `SELECT DISTINCT u.id, u.employee_id, u.full_name, u.email, u.role, u.title,
+                  u.experience_level, u.years_experience, u.avatar_color,
+                  COALESCE(ec.max_capacity_hours, 80) AS max_capacity_hours,
+                  COALESCE(ec.hours_per_day, 8) AS hours_per_day,
+                  COALESCE(ec.working_days_per_week, 5) AS working_days_per_week
+           FROM users u
+           LEFT JOIN employee_capacity ec ON ec.user_id = u.id
+           WHERE u.organization_id = $1 AND u.is_active = 1 AND u.role = 'EMPLOYEE'
+           ORDER BY u.full_name ASC`,
+          [organizationId]
+        )
+      : await queryAll(
+          `SELECT DISTINCT u.id, u.employee_id, u.full_name, u.email, u.role, u.title,
+                  u.experience_level, u.years_experience, u.avatar_color,
+                  COALESCE(ec.max_capacity_hours, 80) AS max_capacity_hours,
+                  COALESCE(ec.hours_per_day, 8) AS hours_per_day,
+                  COALESCE(ec.working_days_per_week, 5) AS working_days_per_week
+           FROM users u
+           JOIN team_memberships tm ON tm.user_id = u.id
+           JOIN teams t ON t.id = tm.team_id
+           LEFT JOIN employee_capacity ec ON ec.user_id = u.id
+           WHERE tm.team_id = $1 AND u.is_active = 1 AND u.role = 'EMPLOYEE'
+             AND u.organization_id = t.organization_id
+           ORDER BY u.full_name ASC`,
+          [teamId]
+        );
 
   const profiles = [];
   for (const member of rows) {
@@ -269,8 +288,8 @@ function buildSelectionReason(scored, task, alternatives) {
 /**
  * Deterministic workload-aware task allocation algorithm.
  */
-async function computeProjectAllocation(projectId, teamId) {
-  const members = await getTeamMemberProfiles(teamId, projectId);
+async function computeProjectAllocation(projectId, teamId, options = {}) {
+  const members = await getTeamMemberProfiles(teamId, projectId, options);
   const tasks = await queryAll(
     `SELECT t.*, s.sprint_number, s.start_date AS sprint_start, s.end_date AS sprint_end
      FROM tasks t
@@ -411,8 +430,8 @@ async function computeProjectAllocation(projectId, teamId) {
 /**
  * Deterministic backend validator for proposed or current assignments.
  */
-async function validateProjectAssignments(projectId, teamId, proposedAssignments = null) {
-  const members = await getTeamMemberProfiles(teamId, projectId);
+async function validateProjectAssignments(projectId, teamId, proposedAssignments = null, options = {}) {
+  const members = await getTeamMemberProfiles(teamId, projectId, options);
   const memberById = new Map(members.map((m) => [m.id, m]));
   const tasks = await queryAll(
     `SELECT t.*, s.sprint_number, ta.employee_id AS current_employee_id
@@ -600,8 +619,8 @@ async function persistAllocationResults(projectId, actorId, allocationResult) {
   }
 }
 
-async function recalculateManualAssignmentExplanation(projectId, teamId, taskId, employeeId) {
-  const members = await getTeamMemberProfiles(teamId, projectId);
+async function recalculateManualAssignmentExplanation(projectId, teamId, taskId, employeeId, options = {}) {
+  const members = await getTeamMemberProfiles(teamId, projectId, options);
   const task = await queryOne(`SELECT * FROM tasks WHERE id = $1 AND project_id = $2`, [taskId, projectId]);
   if (!task) return null;
 

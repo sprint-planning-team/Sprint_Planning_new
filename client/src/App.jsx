@@ -75,6 +75,14 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="/company/organization"
+              element={
+                <ProtectedRoute allowedRoles={['COMPANY_HEAD']}>
+                  <CompanyHeadDashboard section="organization" />
+                </ProtectedRoute>
+              }
+            />
 
             {/* Team Leader Routes */}
             <Route

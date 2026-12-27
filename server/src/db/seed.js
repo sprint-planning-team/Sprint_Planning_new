@@ -9,6 +9,7 @@ const { initSchema, TABLE_NAMES } = require('./schema');
 const { recalculateProjectMetrics } = require('../services/progressService');
 const { computeProjectAllocation, persistAllocationResults } = require('../services/allocationEngine');
 const { logActivity } = require('../services/activityService');
+const { encryptCredential } = require('../services/credentialCrypto');
 
 function daysFromToday(offset) {
   const d = new Date();
@@ -34,6 +35,14 @@ async function seed() {
 
     const defaultHash = bcrypt.hashSync('Password@123', 10);
 
+    const demoOrg = await queryOne(
+      `INSERT INTO organizations (name, org_code)
+       VALUES ('SprintIQ Demo Corp', 'ORG-SPRINTIQ')
+       ON CONFLICT (org_code) DO UPDATE SET name = EXCLUDED.name
+       RETURNING id`
+    );
+    const demoOrgId = demoOrg.id;
+
     const users = [
       ['EMP-001', 'head@sprintiq.com', 'Elena Vance', 'COMPANY_HEAD', 'Chief Executive Officer', 'LEAD', 15, '#0F172A'],
       ['EMP-101', 'leader.platform@sprintiq.com', 'Marcus Chen', 'TEAM_LEADER', 'Engineering Manager — Platform', 'LEAD', 10, '#4F46E5'],
@@ -51,25 +60,27 @@ async function seed() {
     const uid = {};
     for (const [empId, email, name, role, title, exp, yrs, color] of users) {
       const r = await queryOne(
-        `INSERT INTO users (employee_id, email, password_hash, full_name, role, title, experience_level, years_experience, avatar_color)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        `INSERT INTO users (organization_id, employee_id, email, password_hash, full_name, role, title, experience_level, years_experience, avatar_color)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          RETURNING id`,
-        [empId, email, defaultHash, name, role, title, exp, yrs, color]
+        [demoOrgId, empId, email, defaultHash, name, role, title, exp, yrs, color]
       );
       uid[empId] = r.id;
     }
 
+    await query(`UPDATE organizations SET created_by = $1 WHERE id = $2`, [uid['EMP-001'], demoOrgId]);
+
     const platformTeamId = (
       await queryOne(
-        `INSERT INTO teams (name, department, description, leader_id) VALUES ($1, $2, $3, $4) RETURNING id`,
-        ['Platform Engineering', 'Product & Core Systems', 'Owns core web platform, APIs, security, billing, and cloud infrastructure.', uid['EMP-101']]
+        `INSERT INTO teams (organization_id, name, department, description, leader_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        [demoOrgId, 'Platform Engineering', 'Product & Core Systems', 'Owns core web platform, APIs, security, billing, and cloud infrastructure.', uid['EMP-101']]
       )
     ).id;
 
     const aiTeamId = (
       await queryOne(
-        `INSERT INTO teams (name, department, description, leader_id) VALUES ($1, $2, $3, $4) RETURNING id`,
-        ['Data & AI Labs', 'Applied Intelligence', 'Builds ML pipelines, NLP services, LLM integrations, and analytics dashboards.', uid['EMP-102']]
+        `INSERT INTO teams (organization_id, name, department, description, leader_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        [demoOrgId, 'Data & AI Labs', 'Applied Intelligence', 'Builds ML pipelines, NLP services, LLM integrations, and analytics dashboards.', uid['EMP-102']]
       )
     ).id;
 
@@ -189,14 +200,16 @@ async function seed() {
       );
     }
 
-    const defaultProjectPassHash = bcrypt.hashSync('Project@123', 10);
+    const defaultProjectPass = 'Project@123';
+    const defaultProjectPassHash = bcrypt.hashSync(defaultProjectPass, 10);
+    const defaultProjectPassEnc = encryptCredential(defaultProjectPass);
     const insProject = async (...args) =>
       (
         await queryOne(
-          `INSERT INTO projects (name, code, description, team_id, created_by, start_date, deadline, status, ai_provider_used, access_password_hash, approved_at, approved_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'local-nlp-engine', $10, NOW() - INTERVAL '20 days', $9)
+          `INSERT INTO projects (organization_id, name, code, description, team_id, created_by, start_date, deadline, status, ai_provider_used, access_password_hash, access_password_enc, approved_at, approved_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'local-nlp-engine', $11, $12, NOW() - INTERVAL '20 days', $10)
            RETURNING id`,
-          [...args, defaultProjectPassHash]
+          [demoOrgId, ...args, defaultProjectPassHash, defaultProjectPassEnc]
         )
       ).id;
 

@@ -22,6 +22,7 @@ import {
   ChevronDown,
   Clock,
   KanbanSquare,
+  Building2,
 } from 'lucide-react';
 import { useAuth, formatRole } from '../context/AuthContext';
 import { useSync } from '../context/SyncContext';
@@ -33,6 +34,7 @@ function getNavItems(role) {
       { to: '/company', label: 'Dashboard', icon: LayoutDashboard, end: true },
       { to: '/company/projects', label: 'Projects', icon: FolderKanban },
       { to: '/company/teams', label: 'Teams & Reports', icon: BarChart3 },
+      { to: '/company/organization', label: 'Organization & People', icon: Building2 },
     ];
   }
   if (role === 'TEAM_LEADER') {
@@ -302,11 +304,13 @@ export function AppSidebar({
             <div className="rounded-2xl bg-[#1A1918] border border-[#262422] p-3">
               <div className="flex items-center gap-2 text-[11px] text-white font-semibold">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#78AD83] shrink-0" />
-                <span>{formatRole(user?.role)}</span>
+                <span className="truncate">{user?.organization?.name || formatRole(user?.role)}</span>
               </div>
               <p className="text-[10px] text-[#89817B] mt-1 leading-relaxed">
-                {user?.role === 'COMPANY_HEAD'
-                  ? 'Read-only executive oversight across teams'
+                {user?.organization?.org_code && (user?.role === 'COMPANY_HEAD' || user?.role === 'TEAM_LEADER')
+                  ? `Org Code: ${user.organization.org_code}`
+                  : user?.role === 'COMPANY_HEAD'
+                  ? 'Isolated executive oversight across your org'
                   : user?.role === 'TEAM_LEADER'
                   ? 'Manage sprints & workload for your teams'
                   : 'Focused view of your assigned tasks'}

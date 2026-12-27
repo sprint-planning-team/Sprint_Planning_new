@@ -76,6 +76,7 @@ export default function CreateProjectWizard() {
 
   const [step, setStep] = useState(routeProjectId ? 2 : 1);
   const [teams, setTeams] = useState([]);
+  const [orgEmployees, setOrgEmployees] = useState([]);
   const [aiStatus, setAiStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
@@ -94,6 +95,7 @@ export default function CreateProjectWizard() {
     deadline: defaultDate(45),
     targetSprints: '',
     accessPassword: '',
+    includeAllOrgEmployees: false,
     abstractText: '',
   });
   const [abstractFile, setAbstractFile] = useState(null);
@@ -106,8 +108,13 @@ export default function CreateProjectWizard() {
 
   const loadInitial = useCallback(async () => {
     try {
-      const [tRes, aiRes] = await Promise.all([api.get('/api/teams'), api.get('/api/ai/status')]);
+      const [tRes, orgEmpRes, aiRes] = await Promise.all([
+        api.get('/api/teams'),
+        api.get('/api/teams/org-employees').catch(() => ({ employees: [], count: 0 })),
+        api.get('/api/ai/status'),
+      ]);
       setTeams(tRes.teams || []);
+      setOrgEmployees(orgEmpRes.employees || []);
       setAiStatus(aiRes);
       if (tRes.teams?.length > 0) {
         setForm((prev) => ({ ...prev, teamId: prev.teamId || String(tRes.teams[0].id) }));
@@ -158,6 +165,7 @@ export default function CreateProjectWizard() {
       fd.append('deadline', form.deadline);
       if (form.targetSprints) fd.append('targetSprints', form.targetSprints);
       if (form.accessPassword.trim()) fd.append('accessPassword', form.accessPassword.trim());
+      fd.append('includeAllOrgEmployees', form.includeAllOrgEmployees ? 'true' : 'false');
       fd.append('abstractText', form.abstractText.trim());
       if (abstractFile) fd.append('abstractFile', abstractFile);
 
@@ -304,10 +312,15 @@ export default function CreateProjectWizard() {
       setEditableSprints(structuredClone(res.project.sprints || []));
       setValidation(res.project.validation || null);
       setStep(3);
+      const emailNote = res.emailDispatch
+        ? res.emailDispatch.smtpConfigured
+          ? ` Credentials emailed to ${res.emailDispatch.sent}/${res.emailDispatch.total} employee(s).`
+          : ` Credentials logged for ${res.emailDispatch.total} employee(s).`
+        : '';
       pushToast(
         `Allocated ${res.allocation.assignments.length} task(s)${
           res.allocation.unassigned.length ? `, ${res.allocation.unassigned.length} unassigned due to capacity` : ''
-        }.`,
+        }.${emailNote}`,
         res.allocation.unassigned.length ? 'info' : 'success'
       );
     } catch (err) {
@@ -326,10 +339,39 @@ export default function CreateProjectWizard() {
       });
       setProject(res.project);
       setValidation(res.project.validation || null);
-      pushToast('Assignment updated & validated against capacity.', 'success');
+      const emailNote = res.emailDispatch
+        ? res.emailDispatch.smtpConfigured
+          ? ' Product ID & Password emailed.'
+          : ' Credential email logged.'
+        : '';
+      pushToast(`Assignment updated & validated against capacity.${emailNote}`, 'success');
     } catch (err) {
       setError(err.message);
       if (err.data?.validation) setValidation(err.data.validation);
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const handleToggleAllOrgEmployees = async () => {
+    if (!project) return;
+    const nextVal = !project.include_all_org_employees;
+    setError('');
+    setWorking(true);
+    try {
+      const res = await api.put(`/api/projects/${project.id}/member-scope`, {
+        includeAllOrgEmployees: nextVal,
+      });
+      setProject(res.project);
+      setValidation(res.project.validation || null);
+      pushToast(
+        nextVal
+          ? `Added all ${res.project.teamMembers?.length || 0} organization employees to this project. Click Re-Run Allocation to assign tasks across everyone.`
+          : 'Restricted project pool back to the primary team.',
+        'success'
+      );
+    } catch (err) {
+      setError(err.message);
     } finally {
       setWorking(false);
     }
@@ -339,8 +381,13 @@ export default function CreateProjectWizard() {
     setWorking(true);
     setError('');
     try {
-      await api.post(`/api/projects/${project.id}/approve`);
-      pushToast(`"${project.name}" is now LIVE and synced to team dashboards!`, 'success');
+      const res = await api.post(`/api/projects/${project.id}/approve`);
+      const emailNote = res.emailDispatch?.total
+        ? res.emailDispatch.smtpConfigured
+          ? ` Product ID & Password emailed to ${res.emailDispatch.sent} employee(s).`
+          : ` Credentials logged for ${res.emailDispatch.total} employee(s).`
+        : '';
+      pushToast(`"${project.name}" is now LIVE and synced to team dashboards!${emailNote}`, 'success');
       setApproveConfirmOpen(false);
       navigate('/leader');
     } catch (err) {
@@ -437,10 +484,10 @@ export default function CreateProjectWizard() {
                 </div>
                 <div>
                   <p className="font-bold text-[#242321]">
-                    Employee Update Sheet Credentials — Share with your team
+                    Product Access Credentials — Automatically emailed upon task/sprint assignment
                   </p>
                   <p className="mt-0.5 font-mono">
-                    Project ID: <strong>{project.code}</strong> · Password: <strong>{createdPassword}</strong>
+                    Product ID: <strong>{project.code}</strong> · Password: <strong>{createdPassword}</strong>
                   </p>
                 </div>
               </div>
@@ -520,6 +567,60 @@ export default function CreateProjectWizard() {
                     required
                   />
                 </div>
+              </div>
+
+              {/* Include All Organization Employees Option */}
+              <div
+                className={`rounded-2xl border p-4 sm:p-5 transition-all ${
+                  form.includeAllOrgEmployees
+                    ? 'bg-[#ECF4EE]/70 border-[#9CC8A5]'
+                    : 'bg-[#F6EFE9]/70 border-[#E9DCD5]'
+                }`}
+              >
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-4 w-4 rounded border-[#DCCDC5] text-[#F27645] focus:ring-[#F27645] cursor-pointer"
+                    checked={form.includeAllOrgEmployees}
+                    onChange={(e) =>
+                      setForm({ ...form, includeAllOrgEmployees: e.target.checked })
+                    }
+                  />
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-[#242321] flex items-center gap-2">
+                        <Users className="w-4 h-4 text-[#F27645]" />
+                        Add all employees of my organization to this project
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white border border-[#E9DCD5] text-[#242321] tabular-nums">
+                        {orgEmployees.length} org employee{orgEmployees.length === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#55514D] leading-relaxed">
+                      When enabled, the AI planner and allocation engine can assign tasks across <strong>every active employee in your organization</strong> (not just the primary team above). Every assigned employee automatically receives the Product ID &amp; Password via email.
+                    </p>
+                    {form.includeAllOrgEmployees && orgEmployees.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1.5">
+                        {orgEmployees.slice(0, 10).map((emp) => (
+                          <span
+                            key={emp.id}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white border border-[#CEE3D3] text-[11px] font-medium text-[#2D5535]"
+                          >
+                            {emp.full_name}
+                            {emp.team_names ? (
+                              <span className="text-[10px] text-[#6E9B77]">({emp.team_names})</span>
+                            ) : null}
+                          </span>
+                        ))}
+                        {orgEmployees.length > 10 && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#CEE3D3] text-[11px] font-semibold text-[#4F855A]">
+                            +{orgEmployees.length - 10} more
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </label>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
@@ -915,14 +1016,40 @@ export default function CreateProjectWizard() {
               <div className="card p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <div>
-                    <h3 className="text-[15px] font-bold font-display text-[#242321]">
-                      Team Workload Distribution
-                    </h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-[15px] font-bold font-display text-[#242321]">
+                        {project.include_all_org_employees
+                          ? 'Organization-Wide Workload Distribution'
+                          : 'Team Workload Distribution'}
+                      </h3>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          project.include_all_org_employees
+                            ? 'bg-[#ECF4EE] text-[#4F855A] border-[#CEE3D3]'
+                            : 'bg-[#F3EAE4] text-[#55514D] border-[#E9DCD5]'
+                        }`}
+                      >
+                        {project.include_all_org_employees
+                          ? `All Org (${project.teamMembers?.length || 0})`
+                          : `Team Only (${project.teamMembers?.length || 0})`}
+                      </span>
+                    </div>
                     <p className="text-xs text-[#89817B]">
                       Existing workload + this project (strict capacity enforcement)
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="btn-secondary text-xs"
+                      onClick={handleToggleAllOrgEmployees}
+                      disabled={working}
+                    >
+                      <Users className="w-3.5 h-3.5 text-[#F27645]" />
+                      {project.include_all_org_employees
+                        ? 'Restrict to Team'
+                        : `Include All Org (${orgEmployees.length})`}
+                    </button>
                     <button className="btn-secondary text-xs" onClick={() => setStep(2)}>
                       <ArrowLeft className="w-3.5 h-3.5" /> Edit Plan
                     </button>

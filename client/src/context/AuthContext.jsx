@@ -72,7 +72,7 @@ export function AuthProvider({ children }) {
     const data = await api.post('/api/auth/register', payload);
     setToken(data.token);
     setUser(data.user);
-    return data.user;
+    return data;
   };
 
   const logout = async () => {

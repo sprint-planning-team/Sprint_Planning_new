@@ -87,15 +87,21 @@ function broadcastEvent(type, payload = {}, filterFn = null) {
   }
 }
 
-function broadcastProjectSync(projectId, teamId, affectedUserIds = [], eventType = 'progress:updated', meta = {}) {
+function broadcastProjectSync(projectId, teamId, affectedUserIds = [], eventType = 'progress:updated', meta = {}, organizationId = null) {
   const userIdSet = new Set(affectedUserIds);
   broadcastEvent(
     eventType,
     { projectId, teamId, ...meta },
-    (user) =>
-      user.role === 'COMPANY_HEAD' ||
-      user.role === 'TEAM_LEADER' ||
-      userIdSet.has(user.id)
+    (user) => {
+      if (organizationId && Number(user.organization_id) !== Number(organizationId)) {
+        return false;
+      }
+      return (
+        user.role === 'COMPANY_HEAD' ||
+        user.role === 'TEAM_LEADER' ||
+        userIdSet.has(user.id)
+      );
+    }
   );
 }
 

@@ -4,8 +4,12 @@ const { queryOne, queryAll } = require('../db/connection');
 
 async function getUserById(id) {
   const user = await queryOne(
-    `SELECT id, employee_id, email, full_name, role, title, experience_level, years_experience, avatar_color, is_active, created_at
-     FROM users WHERE id = $1`,
+    `SELECT u.id, u.organization_id, u.employee_id, u.email, u.full_name, u.role, u.title,
+            u.experience_level, u.years_experience, u.avatar_color, u.is_active, u.created_at,
+            o.name AS organization_name, o.org_code AS organization_code
+     FROM users u
+     LEFT JOIN organizations o ON o.id = u.organization_id
+     WHERE u.id = $1`,
     [id]
   );
   if (!user || !user.is_active) return null;
@@ -16,7 +20,24 @@ async function getUserById(id) {
   );
   const permissions = permRows.map((p) => p.permission_key);
 
-  return { ...user, permissions };
+  const orgCode =
+    user.role === 'COMPANY_HEAD' || user.role === 'TEAM_LEADER'
+      ? user.organization_code
+      : undefined;
+
+  const safeUser = {
+    ...user,
+    permissions,
+    organization: user.organization_id
+      ? {
+          id: user.organization_id,
+          name: user.organization_name || 'Organization',
+          ...(orgCode ? { org_code: orgCode } : {}),
+        }
+      : null,
+  };
+  delete safeUser.organization_code;
+  return safeUser;
 }
 
 async function authenticate(req, res, next) {
@@ -62,28 +83,38 @@ function hasPermission(user, permissionKey) {
   return Array.isArray(user?.permissions) && user.permissions.includes(permissionKey);
 }
 
-async function getManagedTeamIds(userId) {
-  const rows = await queryAll(
-    `SELECT DISTINCT t.id FROM teams t
-     LEFT JOIN team_memberships tm ON tm.team_id = t.id AND tm.user_id = $1 AND tm.member_role = 'LEADER'
-     WHERE t.leader_id = $2 OR tm.user_id IS NOT NULL`,
-    [userId, userId]
-  );
+async function getManagedTeamIds(userId, organizationId = null) {
+  const rows = organizationId
+    ? await queryAll(
+        `SELECT DISTINCT t.id FROM teams t
+         LEFT JOIN team_memberships tm ON tm.team_id = t.id AND tm.user_id = $1 AND tm.member_role = 'LEADER'
+         WHERE t.organization_id = $3 AND (t.leader_id = $2 OR tm.user_id IS NOT NULL)`,
+        [userId, userId, organizationId]
+      )
+    : await queryAll(
+        `SELECT DISTINCT t.id FROM teams t
+         LEFT JOIN team_memberships tm ON tm.team_id = t.id AND tm.user_id = $1 AND tm.member_role = 'LEADER'
+         WHERE t.leader_id = $2 OR tm.user_id IS NOT NULL`,
+        [userId, userId]
+      );
   return rows.map((r) => r.id);
 }
 
 async function canViewProject(user, projectId) {
-  if (!user) return false;
-  if (user.role === 'COMPANY_HEAD') return true;
+  if (!user || !user.organization_id) return false;
 
   const project = await queryOne(
-    `SELECT id, team_id, created_by FROM projects WHERE id = $1`,
+    `SELECT id, organization_id, team_id, created_by FROM projects WHERE id = $1`,
     [projectId]
   );
   if (!project) return false;
+  // Strict multi-tenant isolation: never allow cross-organization access
+  if (Number(project.organization_id) !== Number(user.organization_id)) return false;
+
+  if (user.role === 'COMPANY_HEAD') return true;
 
   if (user.role === 'TEAM_LEADER') {
-    const teamIds = await getManagedTeamIds(user.id);
+    const teamIds = await getManagedTeamIds(user.id, user.organization_id);
     return teamIds.includes(project.team_id) || project.created_by === user.id;
   }
 
@@ -101,26 +132,30 @@ async function canViewProject(user, projectId) {
 }
 
 async function canManageProject(user, projectId) {
-  if (!user) return false;
+  if (!user || !user.organization_id) return false;
+  const project = await queryOne(
+    `SELECT id, organization_id, team_id, created_by FROM projects WHERE id = $1`,
+    [projectId]
+  );
+  if (!project) return false;
+  if (Number(project.organization_id) !== Number(user.organization_id)) return false;
+
   if (user.role === 'COMPANY_HEAD') {
     return hasPermission(user, 'PROJECT_WRITE');
   }
   if (user.role === 'TEAM_LEADER') {
-    const project = await queryOne(
-      `SELECT id, team_id, created_by FROM projects WHERE id = $1`,
-      [projectId]
-    );
-    if (!project) return false;
-    const teamIds = await getManagedTeamIds(user.id);
+    const teamIds = await getManagedTeamIds(user.id, user.organization_id);
     return teamIds.includes(project.team_id) || project.created_by === user.id;
   }
   return false;
 }
 
 function signToken(user) {
-  return jwt.sign({ sub: user.id, empId: user.employee_id }, config.jwtSecret, {
-    expiresIn: config.jwtExpiresIn,
-  });
+  return jwt.sign(
+    { sub: user.id, empId: user.employee_id, orgId: user.organization_id },
+    config.jwtSecret,
+    { expiresIn: config.jwtExpiresIn }
+  );
 }
 
 module.exports = {

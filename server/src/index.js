@@ -7,6 +7,7 @@ const config = require('./config');
 const { queryOne, testConnection, closePool } = require('./db/connection');
 const { initSchema } = require('./db/schema');
 const { attachWebSocket } = require('./services/wsHub');
+const { getEmailProviderStatus } = require('./services/emailService');
 const { errorHandler } = require('./middleware/validate');
 const { seed } = require('./db/seed');
 
@@ -35,7 +36,7 @@ const corsOptions = {
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Project-Unlock-Token', 'x-project-unlock-token'],
   maxAge: 86400,
   optionsSuccessStatus: 204,
 };
@@ -51,12 +52,15 @@ app.get('/api/health', async (_req, res) => {
   try {
     const userRow = await queryOne(`SELECT COUNT(*) AS count FROM users`);
     const userCount = Number(userRow?.count || 0);
+    const emailStatus = getEmailProviderStatus();
     res.json({
       status: 'ok',
       service: 'SprintIQ API',
       database: 'postgresql',
       timestamp: new Date().toISOString(),
       initialized: userCount > 0,
+      emailConfigured: emailStatus.configured,
+      emailMode: emailStatus.mode,
     });
   } catch (err) {
     console.error('[Health Check Error]', err.message);
@@ -115,7 +119,15 @@ async function start() {
       allowedOrigins.length === 0 || allowedOrigins.includes('*')
         ? 'all origins (*)'
         : allowedOrigins.join(', ');
-    console.log(`SprintIQ Server listening on http://localhost:${config.port} (CORS: ${corsMode})`);
+    const emailStatus = getEmailProviderStatus();
+    console.log(
+      `SprintIQ Server listening on http://localhost:${config.port} (CORS: ${corsMode}, Email: ${emailStatus.mode})`
+    );
+    if (!emailStatus.configured) {
+      console.warn(
+        '[Email Warning] Neither RESEND_API_KEY nor SMTP_* env vars are configured. Emails will be logged in email_notifications instead of delivered to inboxes.'
+      );
+    }
   });
 }
 

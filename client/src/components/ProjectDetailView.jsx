@@ -14,6 +14,8 @@ import {
   KeyRound,
   Copy,
   Loader2,
+  Mail,
+  Send,
 } from 'lucide-react';
 import { Avatar, Badge, StatusBadge, PriorityBadge, ProgressBar, Alert, Modal } from './ui';
 import { SprintTimelineBar } from './charts';
@@ -30,11 +32,32 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
   const [newAccessPass, setNewAccessPass] = useState('');
   const [savedAccessPass, setSavedAccessPass] = useState('');
   const [passError, setPassError] = useState('');
+  const [passNotice, setPassNotice] = useState('');
   const [savingPass, setSavingPass] = useState(false);
+  const [sendingCreds, setSendingCreds] = useState(false);
+  const [emailLogs, setEmailLogs] = useState([]);
+
+  const loadEmailLogs = async () => {
+    try {
+      const res = await api.get(`/api/projects/${project.id}/notifications`);
+      setEmailLogs(res.notifications || []);
+    } catch {
+      setEmailLogs([]);
+    }
+  };
+
+  const formatDispatchMsg = (dispatch) => {
+    if (!dispatch || dispatch.total === 0) return 'No assigned employees to email yet.';
+    if (dispatch.smtpConfigured) {
+      return `Emailed Product ID & Password to ${dispatch.sent}/${dispatch.total} assigned employee(s).`;
+    }
+    return `Logged credential email for ${dispatch.total} assigned employee(s) (configure SMTP in .env for live inbox delivery).`;
+  };
 
   const handleSaveAccessPassword = async (e, autoGenerate = false) => {
     e?.preventDefault();
     setPassError('');
+    setPassNotice('');
     setSavingPass(true);
     try {
       const res = await api.put(`/api/projects/${project.id}/access-password`, {
@@ -42,10 +65,27 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
       });
       setSavedAccessPass(res.accessPassword);
       setNewAccessPass('');
+      setPassNotice(formatDispatchMsg(res.emailDispatch));
+      loadEmailLogs();
     } catch (err) {
       setPassError(err.message);
     } finally {
       setSavingPass(false);
+    }
+  };
+
+  const handleResendCredentials = async () => {
+    setPassError('');
+    setPassNotice('');
+    setSendingCreds(true);
+    try {
+      const res = await api.post(`/api/projects/${project.id}/send-credentials`, {});
+      setPassNotice(formatDispatchMsg(res.emailDispatch));
+      loadEmailLogs();
+    } catch (err) {
+      setPassError(err.message);
+    } finally {
+      setSendingCreds(false);
     }
   };
 
@@ -94,6 +134,11 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
                 {project.code}
               </span>
               <StatusBadge status={project.status} />
+              {project.include_all_org_employees && (
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#ECF4EE] text-[#4F855A] border border-[#CEE3D3] inline-flex items-center gap-1">
+                  <Users className="w-3 h-3" /> All Org Employees
+                </span>
+              )}
               {project.is_delayed && <StatusBadge status="DELAYED" label="Schedule Risk" />}
               {readOnly && (
                 <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#F3EAE4] text-[#55514D] border border-[#E9DCD5]">
@@ -111,7 +156,9 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
                 className="btn-secondary text-xs"
                 onClick={() => {
                   setPassError('');
+                  setPassNotice('');
                   setPassModalOpen(true);
+                  loadEmailLogs();
                 }}
               >
                 <KeyRound className="w-3.5 h-3.5 text-[#F27645]" />
@@ -594,25 +641,28 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
           </div>
         )}
       </Modal>
-      {/* Employee Update Password Modal (Team Leader) */}
+      {/* Employee Update Password & Email Dispatch Modal (Team Leader) */}
       <Modal
         open={passModalOpen}
         onClose={() => setPassModalOpen(false)}
-        title={`Employee Update Access — ${project.code}`}
+        title={`Product ID & Password Email — ${project.code}`}
       >
         <div className="space-y-4">
           <p className="text-xs text-[#55514D] leading-relaxed">
-            Employees must enter Project ID <strong className="font-mono">{project.code}</strong> and this password to unlock the daily progress update sheet.
+            Employees assigned to tasks or sprints automatically receive Product ID <strong className="font-mono">{project.code}</strong> and this Product Password by email so only real employees can access details and submit updates.
           </p>
 
           {passError && (
             <Alert variant="error" onClose={() => setPassError('')}>{passError}</Alert>
           )}
+          {passNotice && (
+            <Alert variant="info" onClose={() => setPassNotice('')}>{passNotice}</Alert>
+          )}
 
           {savedAccessPass && (
             <div className="rounded-2xl bg-[#ECF4EE] border border-[#CEE3D3] p-4 flex items-center justify-between gap-3">
               <div className="text-xs text-[#2D5535]">
-                <p className="font-bold">New password saved — share with your team:</p>
+                <p className="font-bold">Updated password saved &amp; dispatched:</p>
                 <p className="font-mono text-sm mt-1">
                   ID: <strong>{project.code}</strong> · Pass: <strong>{savedAccessPass}</strong>
                 </p>
@@ -620,7 +670,7 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
               <button
                 type="button"
                 className="btn-secondary text-xs py-1.5"
-                onClick={() => navigator.clipboard?.writeText(`Project ID: ${project.code}\nPassword: ${savedAccessPass}`)}
+                onClick={() => navigator.clipboard?.writeText(`Product ID: ${project.code}\nProduct Password: ${savedAccessPass}`)}
               >
                 <Copy className="w-3.5 h-3.5" />
                 Copy
@@ -628,9 +678,25 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
             </div>
           )}
 
+          <div className="rounded-2xl bg-[#F6EFE9] border border-[#E9DCD5] p-3.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs text-[#242321] font-medium">
+              <Mail className="w-4 h-4 text-[#F27645]" />
+              <span>Resend current credentials to all assigned employees</span>
+            </div>
+            <button
+              type="button"
+              disabled={sendingCreds}
+              className="btn-secondary text-xs py-1.5"
+              onClick={handleResendCredentials}
+            >
+              {sendingCreds ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              Send Emails
+            </button>
+          </div>
+
           <form onSubmit={(e) => handleSaveAccessPassword(e, false)} className="space-y-3">
             <div>
-              <label className="label">Set Custom Password (min 4 chars)</label>
+              <label className="label">Set New Product Password (min 4 chars)</label>
               <input
                 type="text"
                 className="input font-mono text-xs"
@@ -647,17 +713,48 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
                 onClick={() => handleSaveAccessPassword(null, true)}
               >
                 {savingPass ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
-                Auto-Generate
+                Auto-Generate &amp; Email
               </button>
               <button
                 type="submit"
                 disabled={savingPass || newAccessPass.trim().length < 4}
                 className="btn-primary text-xs"
               >
-                {savingPass ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save Password'}
+                {savingPass ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save & Email Team'}
               </button>
             </div>
           </form>
+
+          {emailLogs.length > 0 && (
+            <div className="pt-3 border-t border-[#E9DCD5] space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#89817B]">
+                Recent Credential Emails (Passwords Masked)
+              </p>
+              <div className="max-h-40 overflow-y-auto divide-y divide-[#EFE4DC] border border-[#E9DCD5] rounded-xl bg-white/70">
+                {emailLogs.map((log) => (
+                  <div key={log.id} className="px-3 py-2 text-[11px] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#242321] truncate">{log.recipient_email}</p>
+                      <p className="text-[10px] text-[#89817B] truncate">
+                        {log.email_type.replace(/_/g, ' ')} · {String(log.created_at || '').slice(0, 16).replace('T', ' ')}
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                        log.delivery_status === 'SENT'
+                          ? 'bg-[#ECF4EE] text-[#4F855A]'
+                          : log.delivery_status === 'FAILED'
+                          ? 'bg-[#FAEBE8] text-[#C45D4D]'
+                          : 'bg-[#FBF3E1] text-[#845E14]'
+                      }`}
+                    >
+                      {log.delivery_status === 'QUEUED_NO_SMTP' ? 'LOGGED' : log.delivery_status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
     </div>

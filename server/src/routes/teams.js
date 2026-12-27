@@ -8,6 +8,29 @@ const { refreshAllActiveProjectMetrics } = require('../services/progressService'
 const router = express.Router();
 router.use(authenticate);
 
+// GET /api/teams/org-employees — list all active employees strictly in the caller's organization
+router.get('/org-employees', requireRole('TEAM_LEADER', 'COMPANY_HEAD'), async (req, res, next) => {
+  try {
+    const orgId = req.user.organization_id;
+    const employees = await queryAll(
+      `SELECT u.id, u.employee_id, u.full_name, u.email, u.title, u.experience_level, u.avatar_color,
+              COALESCE(ec.max_capacity_hours, 80) AS max_capacity_hours,
+              STRING_AGG(DISTINCT t.name, ', ') AS team_names
+       FROM users u
+       LEFT JOIN employee_capacity ec ON ec.user_id = u.id
+       LEFT JOIN team_memberships tm ON tm.user_id = u.id
+       LEFT JOIN teams t ON t.id = tm.team_id AND t.organization_id = $1
+       WHERE u.organization_id = $1 AND u.role = 'EMPLOYEE' AND u.is_active = 1
+       GROUP BY u.id, ec.max_capacity_hours
+       ORDER BY u.full_name ASC`,
+      [orgId]
+    );
+    res.json({ employees, count: employees.length });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/teams — scoped by role
 router.get('/', async (req, res, next) => {
   try {
@@ -19,18 +42,20 @@ router.get('/', async (req, res, next) => {
         `SELECT t.*, u.full_name AS leader_name, u.email AS leader_email
          FROM teams t
          LEFT JOIN users u ON u.id = t.leader_id
-         ORDER BY t.name ASC`
+         WHERE t.organization_id = $1
+         ORDER BY t.name ASC`,
+        [req.user.organization_id]
       );
     } else if (req.user.role === 'TEAM_LEADER') {
-      const teamIds = await getManagedTeamIds(req.user.id);
+      const teamIds = await getManagedTeamIds(req.user.id, req.user.organization_id);
       if (teamIds.length === 0) return res.json({ teams: [] });
       teams = await queryAll(
         `SELECT t.*, u.full_name AS leader_name, u.email AS leader_email
          FROM teams t
          LEFT JOIN users u ON u.id = t.leader_id
-         WHERE t.id = ANY($1::int[])
+         WHERE t.id = ANY($1::int[]) AND t.organization_id = $2
          ORDER BY t.name ASC`,
-        [teamIds]
+        [teamIds, req.user.organization_id]
       );
     } else {
       teams = await queryAll(
@@ -38,9 +63,9 @@ router.get('/', async (req, res, next) => {
          FROM teams t
          JOIN team_memberships tm ON tm.team_id = t.id
          LEFT JOIN users u ON u.id = t.leader_id
-         WHERE tm.user_id = $1
+         WHERE tm.user_id = $1 AND t.organization_id = $2
          ORDER BY t.name ASC`,
-        [req.user.id]
+        [req.user.id, req.user.organization_id]
       );
     }
 
@@ -78,7 +103,7 @@ router.get('/', async (req, res, next) => {
 router.get('/leader-overview', requireRole('TEAM_LEADER'), async (req, res, next) => {
   try {
     await refreshAllActiveProjectMetrics();
-    const teamIds = await getManagedTeamIds(req.user.id);
+    const teamIds = await getManagedTeamIds(req.user.id, req.user.organization_id);
     if (teamIds.length === 0) {
       return res.json({
         teams: [],
@@ -241,14 +266,19 @@ router.put('/:teamId/members/:userId', requireRole('TEAM_LEADER'), async (req, r
   try {
     const teamId = parsePositiveInt(req.params.teamId, 'team ID');
     const userId = parsePositiveInt(req.params.userId, 'user ID');
-    const managedIds = await getManagedTeamIds(req.user.id);
+    const managedIds = await getManagedTeamIds(req.user.id, req.user.organization_id);
     if (!managedIds.includes(teamId)) {
       throw new HttpError(403, 'You can only manage members of your assigned teams.');
     }
 
     const membership = await queryOne(
-      `SELECT id FROM team_memberships WHERE team_id = $1 AND user_id = $2`,
-      [teamId, userId]
+      `SELECT tm.id
+       FROM team_memberships tm
+       JOIN teams t ON t.id = tm.team_id
+       JOIN users u ON u.id = tm.user_id
+       WHERE tm.team_id = $1 AND tm.user_id = $2
+         AND t.organization_id = $3 AND u.organization_id = $3`,
+      [teamId, userId, req.user.organization_id]
     );
     if (!membership) {
       throw new HttpError(404, 'Member not found in this team.');
