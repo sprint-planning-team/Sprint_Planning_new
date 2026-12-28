@@ -27,6 +27,7 @@ import {
   Spinner,
   WorkloadBar,
   ConfirmationDialog,
+  SprintPagination,
 } from '../components/ui';
 import { api } from '../api/client';
 import { useSync } from '../context/SyncContext';
@@ -103,6 +104,8 @@ export default function CreateProjectWizard() {
   // Step 2 & 3 project state
   const [project, setProject] = useState(null);
   const [editableSprints, setEditableSprints] = useState([]);
+  const [sprintPage, setSprintPage] = useState(1);
+  const SPRINTS_PER_PAGE = 2;
   const [planDirty, setPlanDirty] = useState(false);
   const [validation, setValidation] = useState(null);
 
@@ -836,8 +839,22 @@ export default function CreateProjectWizard() {
                 </div>
               </div>
 
-              <div className="space-y-5">
-                {editableSprints.map((sp, sIdx) => (
+              {(() => {
+                const totalPages = Math.max(1, Math.ceil(editableSprints.length / SPRINTS_PER_PAGE));
+                const safePage = Math.min(sprintPage, totalPages);
+                const startIdx = (safePage - 1) * SPRINTS_PER_PAGE;
+                const pageSprints = editableSprints.slice(startIdx, startIdx + SPRINTS_PER_PAGE);
+                return (
+                  <div className="space-y-5">
+                    <SprintPagination
+                      page={safePage}
+                      totalItems={editableSprints.length}
+                      pageSize={SPRINTS_PER_PAGE}
+                      onPageChange={setSprintPage}
+                    />
+                    {pageSprints.map((sp, localIdx) => {
+                      const sIdx = startIdx + localIdx;
+                      return (
                   <div key={sp.id || sIdx} className="card p-5 space-y-4">
                     <div className="space-y-3 pb-4 border-b border-[#E9DCD5]">
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
@@ -986,8 +1003,17 @@ export default function CreateProjectWizard() {
                       </button>
                     </div>
                   </div>
-                ))}
-              </div>
+                      );
+                    })}
+                    <SprintPagination
+                      page={safePage}
+                      totalItems={editableSprints.length}
+                      pageSize={SPRINTS_PER_PAGE}
+                      onPageChange={setSprintPage}
+                    />
+                  </div>
+                );
+              })()}
             </div>
           )}
 

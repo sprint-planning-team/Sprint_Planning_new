@@ -7,6 +7,8 @@ import {
   AlertTriangle,
   Search,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 
 const KPI_TONES = {
@@ -485,3 +487,83 @@ export function ConfirmationDialog({
 }
 
 export const ConfirmDialog = ConfirmationDialog;
+
+/**
+ * Reusable pagination bar for displaying sprints 2 per page (instead of long scrolling).
+ */
+export function SprintPagination({
+  page,
+  totalItems,
+  pageSize = 2,
+  onPageChange,
+  itemLabel = 'sprints',
+  compact = false,
+}) {
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  if (totalItems <= pageSize) return null;
+
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const start = (safePage - 1) * pageSize + 1;
+  const end = Math.min(totalItems, safePage * pageSize);
+
+  return (
+    <div
+      className={`flex flex-wrap items-center justify-between gap-3 ${
+        compact
+          ? 'pt-2.5 border-t border-[#EFE4DC]'
+          : 'rounded-2xl bg-[#FCF8F4] border border-[#E9DCD5] px-4 py-3 shadow-sm'
+      }`}
+    >
+      <p className="text-[11px] font-medium text-[#89817B]">
+        Showing <strong className="text-[#242321]">{start}–{end}</strong> of{' '}
+        <strong className="text-[#242321]">{totalItems}</strong> {itemLabel}
+      </p>
+
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => onPageChange(safePage - 1)}
+          disabled={safePage <= 1}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-[#DCCDC5] bg-white text-[11px] font-semibold text-[#242321] hover:bg-[#FDECE4] hover:border-[#F27645]/50 hover:text-[#E96335] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          aria-label="Previous page"
+        >
+          <ChevronLeft className="w-3.5 h-3.5" />
+          {!compact && <span>Prev</span>}
+        </button>
+
+        <div className="flex items-center gap-1">
+          {Array.from({ length: totalPages }).map((_, idx) => {
+            const p = idx + 1;
+            const active = p === safePage;
+            return (
+              <button
+                key={p}
+                type="button"
+                onClick={() => onPageChange(p)}
+                aria-current={active ? 'page' : undefined}
+                className={`w-7 h-7 rounded-full text-[11px] font-bold transition-all ${
+                  active
+                    ? 'bg-[#111111] text-white shadow-sm'
+                    : 'text-[#55514D] hover:bg-[#F3EAE4] hover:text-[#242321]'
+                }`}
+              >
+                {p}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onPageChange(safePage + 1)}
+          disabled={safePage >= totalPages}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-[#DCCDC5] bg-white text-[11px] font-semibold text-[#242321] hover:bg-[#FDECE4] hover:border-[#F27645]/50 hover:text-[#E96335] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          aria-label="Next page"
+        >
+          {!compact && <span>Next</span>}
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}

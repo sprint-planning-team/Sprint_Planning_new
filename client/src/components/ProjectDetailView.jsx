@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Calendar,
   Clock,
@@ -17,17 +17,26 @@ import {
   Mail,
   Send,
 } from 'lucide-react';
-import { Avatar, Badge, StatusBadge, PriorityBadge, ProgressBar, Alert, Modal } from './ui';
+import { Avatar, Badge, StatusBadge, PriorityBadge, ProgressBar, Alert, Modal, SprintPagination } from './ui';
 import { SprintTimelineBar } from './charts';
 import { api } from '../api/client';
 
+const SPRINTS_PER_PAGE = 2;
+
 export default function ProjectDetailView({ project, readOnly = true, onOpenWizard }) {
   const [activeTab, setActiveTab] = useState('sprints');
+  const [sprintPage, setSprintPage] = useState(1);
+  const sprintsSectionRef = useRef(null);
   const [selectedExplanationTask, setSelectedExplanationTask] = useState(null);
   const [taskHistoryModal, setTaskHistoryModal] = useState(null);
   const [expandedSprints, setExpandedSprints] = useState(() =>
     new Set((project?.sprints || []).map((s) => s.id))
   );
+
+  useEffect(() => {
+    setSprintPage(1);
+    setExpandedSprints(new Set((project?.sprints || []).map((s) => s.id)));
+  }, [project?.id]);
   const [passModalOpen, setPassModalOpen] = useState(false);
   const [newAccessPass, setNewAccessPass] = useState('');
   const [savedAccessPass, setSavedAccessPass] = useState('');
@@ -239,10 +248,28 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
         ))}
       </div>
 
-      {/* Sprints & Tasks */}
-      {activeTab === 'sprints' && (
-        <div className="space-y-4">
-          {(project.sprints || []).map((sprint) => {
+      {/* Sprints & Tasks (2 sprints per page) */}
+      {activeTab === 'sprints' && (() => {
+        const allSprints = project.sprints || [];
+        const totalSprintPages = Math.max(1, Math.ceil(allSprints.length / SPRINTS_PER_PAGE));
+        const safeSprintPage = Math.min(sprintPage, totalSprintPages);
+        const startIdx = (safeSprintPage - 1) * SPRINTS_PER_PAGE;
+        const visibleSprints = allSprints.slice(startIdx, startIdx + SPRINTS_PER_PAGE);
+        const handleSprintPageChange = (nextPage) => {
+          setSprintPage(nextPage);
+          sprintsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+
+        return (
+          <div ref={sprintsSectionRef} className="space-y-4">
+            <SprintPagination
+              page={safeSprintPage}
+              totalItems={allSprints.length}
+              pageSize={SPRINTS_PER_PAGE}
+              onPageChange={handleSprintPageChange}
+            />
+
+            {visibleSprints.map((sprint) => {
             const isOpen = expandedSprints.has(sprint.id);
             return (
               <div key={sprint.id} className="card overflow-hidden">
@@ -352,9 +379,17 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
                 )}
               </div>
             );
-          })}
-        </div>
-      )}
+            })}
+
+            <SprintPagination
+              page={safeSprintPage}
+              totalItems={allSprints.length}
+              pageSize={SPRINTS_PER_PAGE}
+              onPageChange={handleSprintPageChange}
+            />
+          </div>
+        );
+      })()}
 
       {/* Timeline & Delays */}
       {activeTab === 'timeline' && (

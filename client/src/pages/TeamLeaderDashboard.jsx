@@ -23,6 +23,7 @@ import {
   Alert,
   ConfirmationDialog,
   EmptyState,
+  SprintPagination,
 } from '../components/ui';
 import { ProgressGauge, WorkloadChart } from '../components/charts';
 import ProjectSummaryTable from '../components/ProjectSummaryTable';
@@ -40,6 +41,8 @@ export default function TeamLeaderDashboard({ section = 'overview' }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [activeSprintPage, setActiveSprintPage] = useState(1);
+  const ACTIVE_SPRINTS_PER_PAGE = 2;
 
   const fetchDashboard = useCallback(async () => {
     try {
@@ -326,29 +329,43 @@ export default function TeamLeaderDashboard({ section = 'overview' }) {
                       title="No active sprints"
                       description="Approve a planning project to launch Sprint 1."
                     />
-                  ) : (
-                    <div className="space-y-2.5 max-h-[260px] overflow-y-auto pr-1">
-                      {data.activeSprints.map((s) => (
-                        <div
-                          key={s.id}
-                          onClick={() => openProject(s.project_id)}
-                          className="p-3.5 rounded-2xl bg-[#F6EFE9]/80 border border-[#E9DCD5] hover:border-[#F27645]/60 cursor-pointer transition-all"
-                        >
-                          <div className="flex items-center justify-between gap-2 mb-1">
-                            <span className="font-mono text-[10px] font-bold text-[#E96335]">
-                              {s.project_code} · S{s.sprint_number}
-                            </span>
-                            <StatusBadge status={s.status} />
+                  ) : (() => {
+                    const totalPages = Math.max(1, Math.ceil(data.activeSprints.length / ACTIVE_SPRINTS_PER_PAGE));
+                    const safePage = Math.min(activeSprintPage, totalPages);
+                    const start = (safePage - 1) * ACTIVE_SPRINTS_PER_PAGE;
+                    const visibleSprints = data.activeSprints.slice(start, start + ACTIVE_SPRINTS_PER_PAGE);
+                    return (
+                      <div className="space-y-2.5">
+                        {visibleSprints.map((s) => (
+                          <div
+                            key={s.id}
+                            onClick={() => openProject(s.project_id)}
+                            className="p-3.5 rounded-2xl bg-[#F6EFE9]/80 border border-[#E9DCD5] hover:border-[#F27645]/60 cursor-pointer transition-all"
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <span className="font-mono text-[10px] font-bold text-[#E96335]">
+                                {s.project_code} · S{s.sprint_number}
+                              </span>
+                              <StatusBadge status={s.status} />
+                            </div>
+                            <p className="text-xs font-bold text-[#242321] truncate">{s.name}</p>
+                            <p className="text-[11px] text-[#89817B] mt-0.5 mb-2">
+                              Due {s.end_date} · {s.completed_tasks}/{s.task_count} tasks done
+                            </p>
+                            <ProgressBar value={s.completion_pct} showLabel />
                           </div>
-                          <p className="text-xs font-bold text-[#242321] truncate">{s.name}</p>
-                          <p className="text-[11px] text-[#89817B] mt-0.5 mb-2">
-                            Due {s.end_date} · {s.completed_tasks}/{s.task_count} tasks done
-                          </p>
-                          <ProgressBar value={s.completion_pct} showLabel />
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                        ))}
+                        <SprintPagination
+                          page={safePage}
+                          totalItems={data.activeSprints.length}
+                          pageSize={ACTIVE_SPRINTS_PER_PAGE}
+                          onPageChange={setActiveSprintPage}
+                          itemLabel="active sprints"
+                          compact
+                        />
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
