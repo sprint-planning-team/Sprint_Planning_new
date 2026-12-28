@@ -6,6 +6,7 @@ import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import CompanyHeadDashboard from './pages/CompanyHeadDashboard';
 import TeamLeaderDashboard from './pages/TeamLeaderDashboard';
+import TeamLeadProjectDetailsPage from './pages/TeamLeadProjectDetailsPage';
 import TeamMembersPage from './pages/TeamMembersPage';
 import CreateProjectWizard from './pages/CreateProjectWizard';
 import EmployeeDashboard from './pages/EmployeeDashboard';
@@ -76,6 +77,14 @@ export default function App() {
               }
             />
             <Route
+              path="/company/people"
+              element={
+                <ProtectedRoute allowedRoles={['COMPANY_HEAD']}>
+                  <CompanyHeadDashboard section="organization" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/company/organization"
               element={
                 <ProtectedRoute allowedRoles={['COMPANY_HEAD']}>
@@ -114,6 +123,14 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
                   <CreateProjectWizard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/leader/projects/:projectId"
+              element={
+                <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+                  <TeamLeadProjectDetailsPage />
                 </ProtectedRoute>
               }
             />

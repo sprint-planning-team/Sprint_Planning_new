@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Edit3, Plus, Trash2, Save, Loader2 } from 'lucide-react';
 import Layout from '../components/Layout';
 import { Avatar, Badge, WorkloadBar, LoadingSkeleton, Alert, Modal } from '../components/ui';
@@ -7,6 +8,8 @@ import { useSync } from '../context/SyncContext';
 
 export default function TeamMembersPage() {
   const { pushToast } = useSync();
+  const [searchParams] = useSearchParams();
+  const focusMemberId = Number(searchParams.get('memberId')) || null;
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -28,6 +31,13 @@ export default function TeamMembersPage() {
   useEffect(() => {
     loadTeams();
   }, [loadTeams]);
+
+  useEffect(() => {
+    if (!loading && focusMemberId) {
+      const el = document.getElementById(`team-member-${focusMemberId}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [loading, focusMemberId]);
 
   const openEditor = (teamId, member) => {
     setEditing({
@@ -94,7 +104,12 @@ export default function TeamMembersPage() {
                 {team.members.map((m) => (
                   <div
                     key={m.id}
-                    className="p-5 flex flex-wrap items-center justify-between gap-4 hover:bg-[#F6EFE9]/60 transition-colors"
+                    id={`team-member-${m.id}`}
+                    className={`p-5 flex flex-wrap items-center justify-between gap-4 transition-colors ${
+                      focusMemberId === m.id
+                        ? 'bg-[#FDECE4]/60 ring-2 ring-inset ring-[#F27645]/40'
+                        : 'hover:bg-[#F6EFE9]/60'
+                    }`}
                   >
                     <div className="flex items-center gap-3 min-w-[240px]">
                       <Avatar name={m.full_name} color={m.avatar_color} size="w-10 h-10 text-sm" />

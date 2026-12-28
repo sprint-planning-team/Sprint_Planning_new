@@ -5,7 +5,7 @@ const { queryOne, queryAll } = require('../db/connection');
 async function getUserById(id) {
   const user = await queryOne(
     `SELECT u.id, u.organization_id, u.employee_id, u.email, u.full_name, u.role, u.title,
-            u.experience_level, u.years_experience, u.avatar_color, u.is_active, u.created_at,
+            u.department, u.experience_level, u.years_experience, u.avatar_color, u.is_active, u.created_at,
             o.name AS organization_name, o.org_code AS organization_code
      FROM users u
      LEFT JOIN organizations o ON o.id = u.organization_id

@@ -39,6 +39,7 @@ async function initSchema() {
       full_name TEXT NOT NULL,
       role TEXT NOT NULL CHECK (role IN ('COMPANY_HEAD', 'TEAM_LEADER', 'EMPLOYEE')),
       title TEXT NOT NULL DEFAULT '',
+      department TEXT NOT NULL DEFAULT '',
       experience_level TEXT NOT NULL DEFAULT 'MID' CHECK (experience_level IN ('JUNIOR', 'MID', 'SENIOR', 'LEAD')),
       years_experience DOUBLE PRECISION NOT NULL DEFAULT 2,
       avatar_color TEXT NOT NULL DEFAULT '#4F46E5',
@@ -307,6 +308,9 @@ async function initSchema() {
 
     ALTER TABLE projects
     ADD COLUMN IF NOT EXISTS include_all_org_employees INTEGER NOT NULL DEFAULT 0;
+
+    ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS department TEXT NOT NULL DEFAULT '';
   `);
 
   // Replace legacy global UNIQUE constraint on teams.name with per-org UNIQUE(organization_id, name)

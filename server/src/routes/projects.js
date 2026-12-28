@@ -273,12 +273,34 @@ async function hydrateProject(projectId) {
     return formatted;
   });
 
-  const sprints = sprintsRaw.map((s) => ({
-    ...s,
-    is_delayed: Boolean(s.is_delayed),
-    deliverables: safeJsonParse(s.deliverables_json, []),
-    tasks: tasksBySprint.get(s.id) || [],
-  }));
+  const sprints = sprintsRaw.map((s) => {
+    const sTasks = tasksBySprint.get(s.id) || [];
+    const sCompleted = sTasks.filter((t) => t.status === 'COMPLETED').length;
+    const sInProgress = sTasks.filter((t) => t.status === 'IN_PROGRESS').length;
+    const sBlocked = sTasks.filter((t) => t.status === 'BLOCKED').length;
+    const sPending = sTasks.filter((t) => t.status !== 'COMPLETED').length;
+    const sDelayed = sTasks.filter((t) => t.is_delayed).length;
+    return {
+      ...s,
+      is_delayed: Boolean(s.is_delayed),
+      deliverables: safeJsonParse(s.deliverables_json, []),
+      tasks: sTasks,
+      task_counts: {
+        total: sTasks.length,
+        completed: sCompleted,
+        in_progress: sInProgress,
+        pending: sPending,
+        blocked: sBlocked,
+        delayed: sDelayed,
+      },
+    };
+  });
+
+  const currentSprint =
+    sprints.find((s) => s.status === 'ACTIVE' || s.status === 'DELAYED') ||
+    sprints.find((s) => s.status === 'PLANNED') ||
+    sprints[sprints.length - 1] ||
+    null;
 
   const memberOpts = getProjectMemberOptions(project);
   const teamMembers = await getTeamMemberProfiles(project.team_id, projectId, memberOpts);
@@ -289,38 +311,84 @@ async function hydrateProject(projectId) {
       const mProfile = teamMembers.find((m) => m.id === t.assignee_id);
       employeeProgressMap.set(t.assignee_id, {
         employee_id: t.assignee_id,
+        employee_code: mProfile?.employee_id || '',
         full_name: t.assignee_name,
         title: t.assignee_title,
+        department: mProfile?.department || project.department || 'Engineering',
         experience_level: t.assignee_experience,
         avatar_color: t.assignee_avatar_color,
+        skills: mProfile?.skills || [],
         max_capacity_hours: mProfile?.max_capacity_hours || 80,
         existing_workload: mProfile?.existing_workload || 0,
         assigned_hours: 0,
+        remaining_project_hours: 0,
         actual_hours: 0,
         total_tasks: 0,
         completed_tasks: 0,
+        in_progress_tasks: 0,
         pending_tasks: 0,
         blocked_tasks: 0,
         delayed_tasks: 0,
         weighted_completion: 0,
+        tasks: [],
       });
     }
     const ep = employeeProgressMap.get(t.assignee_id);
-    ep.assigned_hours += Number(t.estimated_hours || 0);
+    const est = Number(t.estimated_hours || 0);
+    ep.assigned_hours += est;
     ep.actual_hours += Number(t.actual_hours || 0);
     ep.total_tasks += 1;
     ep.weighted_completion += Number(t.estimated_hours || 1) * Number(t.completion_pct || 0);
-    if (t.status === 'COMPLETED') ep.completed_tasks += 1;
-    else ep.pending_tasks += 1;
+    if (t.status === 'COMPLETED') {
+      ep.completed_tasks += 1;
+    } else {
+      ep.pending_tasks += 1;
+      ep.remaining_project_hours += est * (1 - Number(t.completion_pct || 0) / 100);
+    }
+    if (t.status === 'IN_PROGRESS') ep.in_progress_tasks += 1;
     if (t.status === 'BLOCKED') ep.blocked_tasks += 1;
     if (t.is_delayed) ep.delayed_tasks += 1;
+    ep.tasks.push({
+      id: t.id,
+      task_code: t.task_code,
+      title: t.title,
+      status: t.status,
+      completion_pct: t.completion_pct,
+      is_delayed: t.is_delayed,
+    });
   }
 
-  const employeeProgress = Array.from(employeeProgressMap.values()).map((ep) => ({
-    ...ep,
-    completion_pct: ep.assigned_hours > 0 ? Math.round((ep.weighted_completion / ep.assigned_hours) * 10) / 10 : 0,
-    actual_hours: Math.round(ep.actual_hours * 10) / 10,
-  }));
+  const employeeProgress = Array.from(employeeProgressMap.values()).map((ep) => {
+    const currentWorkload = Math.round((ep.existing_workload + ep.remaining_project_hours) * 10) / 10;
+    const utilizationPct =
+      ep.max_capacity_hours > 0 ? Math.round((currentWorkload / ep.max_capacity_hours) * 1000) / 10 : 0;
+    return {
+      ...ep,
+      assigned_hours: Math.round(ep.assigned_hours * 10) / 10,
+      remaining_project_hours: Math.round(ep.remaining_project_hours * 10) / 10,
+      current_workload: currentWorkload,
+      utilization_pct: utilizationPct,
+      completion_pct: ep.assigned_hours > 0 ? Math.round((ep.weighted_completion / ep.assigned_hours) * 10) / 10 : 0,
+      actual_hours: Math.round(ep.actual_hours * 10) / 10,
+    };
+  });
+
+  const totalTaskCount = formattedTasks.length;
+  const completedTaskCount = formattedTasks.filter((t) => t.status === 'COMPLETED').length;
+  const inProgressTaskCount = formattedTasks.filter((t) => t.status === 'IN_PROGRESS').length;
+  const blockedTaskCount = formattedTasks.filter((t) => t.status === 'BLOCKED').length;
+  const pendingTaskCount = formattedTasks.filter((t) => t.status !== 'COMPLETED').length;
+  const delayedTaskCount = formattedTasks.filter((t) => t.is_delayed).length;
+  const teamPerformance = {
+    overall_completion_pct: Number(project.completion_pct || 0),
+    total_tasks: totalTaskCount,
+    completed_tasks: completedTaskCount,
+    in_progress_tasks: inProgressTaskCount,
+    pending_tasks: pendingTaskCount,
+    blocked_tasks: blockedTaskCount,
+    delayed_tasks: delayedTaskCount,
+    total_assigned_employees: employeeProgress.length,
+  };
 
   const activityRows = await queryAll(
     `SELECT * FROM project_activity_logs
@@ -348,6 +416,8 @@ async function hydrateProject(projectId) {
         }
       : null,
     sprints,
+    current_sprint: currentSprint,
+    team_performance: teamPerformance,
     employeeProgress,
     teamMembers,
     validation,

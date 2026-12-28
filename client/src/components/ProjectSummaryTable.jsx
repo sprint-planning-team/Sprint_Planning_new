@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpDown, Eye, Sparkles, Trash2, FolderKanban } from 'lucide-react';
 import { StatusBadge, MiniProgressRing, SearchBar, EmptyState } from './ui';
 
@@ -15,11 +15,18 @@ export default function ProjectSummaryTable({
   onDelete,
   showTeam = true,
   searchTermExternal,
+  initialStatusFilter = 'ALL',
   emptyAction,
 }) {
+  const validStatuses = ['ALL', 'ACTIVE', 'PLANNING', 'DELAYED', 'COMPLETED'];
+  const normalizedInitial = validStatuses.includes(initialStatusFilter) ? initialStatusFilter : 'ALL';
   const [localSearch, setLocalSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState(normalizedInitial);
   const [sortBy, setSortBy] = useState({ key: 'deadline', dir: 'asc' });
+
+  useEffect(() => {
+    setStatusFilter(normalizedInitial);
+  }, [normalizedInitial]);
 
   const search = searchTermExternal !== undefined ? searchTermExternal : localSearch;
 

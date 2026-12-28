@@ -34,7 +34,7 @@ function getNavItems(role) {
       { to: '/company', label: 'Dashboard', icon: LayoutDashboard, end: true },
       { to: '/company/projects', label: 'Projects', icon: FolderKanban },
       { to: '/company/teams', label: 'Teams & Reports', icon: BarChart3 },
-      { to: '/company/organization', label: 'Organization & People', icon: Building2 },
+      { to: '/company/people', label: 'People Management', icon: Users },
     ];
   }
   if (role === 'TEAM_LEADER') {

@@ -1,15 +1,16 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Sparkles,
   FolderKanban,
   Users,
   CheckCircle2,
   AlertTriangle,
-  ArrowLeft,
   Clock,
   Activity,
   Zap,
+  Calendar,
+  ArrowRight,
 } from 'lucide-react';
 import Layout from '../components/Layout';
 import {
@@ -26,17 +27,16 @@ import {
 import { ProgressGauge, WorkloadChart } from '../components/charts';
 import ProjectSummaryTable from '../components/ProjectSummaryTable';
 import TaskList from '../components/TaskList';
-import ProjectDetailView from '../components/ProjectDetailView';
 import { api } from '../api/client';
 import { useSync } from '../context/SyncContext';
 
 export default function TeamLeaderDashboard({ section = 'overview' }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { subscribe, pushToast } = useSync();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selectedProject, setSelectedProject] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -53,14 +53,12 @@ export default function TeamLeaderDashboard({ section = 'overview' }) {
     }
   }, []);
 
-  const openProject = useCallback(async (projectId) => {
-    try {
-      const res = await api.get(`/api/projects/${projectId}`);
-      setSelectedProject(res.project);
-    } catch (err) {
-      setError(err.message);
-    }
-  }, []);
+  const openProject = useCallback(
+    (projectId) => {
+      navigate(`/leader/projects/${projectId}`);
+    },
+    [navigate]
+  );
 
   useEffect(() => {
     fetchDashboard();
@@ -70,12 +68,9 @@ export default function TeamLeaderDashboard({ section = 'overview' }) {
     return subscribe((msg) => {
       if (['progress:updated', 'project:approved', 'project:updated', 'assignment:updated', 'project:deleted'].includes(msg.type)) {
         fetchDashboard();
-        if (selectedProject && msg.payload?.projectId === selectedProject.id) {
-          openProject(selectedProject.id);
-        }
       }
     });
-  }, [subscribe, fetchDashboard, selectedProject, openProject]);
+  }, [subscribe, fetchDashboard]);
 
   const handleDeleteDraft = async () => {
     if (!deleteTarget) return;
@@ -106,37 +101,12 @@ export default function TeamLeaderDashboard({ section = 'overview' }) {
     return { total: projects.length, completed, delayed, ongoing, planning, avgPct };
   }, [data?.projects]);
 
-  if (selectedProject) {
-    return (
-      <Layout
-        title="Project Management"
-        subtitle={`${selectedProject.code} · ${selectedProject.team_name}`}
-        actions={
-          <div className="flex items-center gap-2">
-            {['DRAFT', 'PLANNING'].includes(selectedProject.status) && (
-              <button
-                className="btn-primary"
-                onClick={() => navigate(`/leader/projects/${selectedProject.id}/plan`)}
-              >
-                <Sparkles className="w-4 h-4" />
-                Edit Plan & Allocate
-              </button>
-            )}
-            <button className="btn-secondary" onClick={() => setSelectedProject(null)}>
-              <ArrowLeft className="w-4 h-4" />
-              Back
-            </button>
-          </div>
-        }
-      >
-        <ProjectDetailView
-          project={selectedProject}
-          readOnly={false}
-          onOpenWizard={(id) => navigate(`/leader/projects/${id}/plan`)}
-        />
-      </Layout>
-    );
-  }
+  const activeProjectsList = useMemo(
+    () =>
+      data?.activeProjects ||
+      (data?.projects || []).filter((p) => p.status === 'ACTIVE' || p.status === 'DELAYED'),
+    [data]
+  );
 
   return (
     <Layout
@@ -178,6 +148,7 @@ export default function TeamLeaderDashboard({ section = 'overview' }) {
                   subtitle={`Across ${data.teams.length} assigned team(s)`}
                   icon={Users}
                   accent="lavender"
+                  onClick={() => navigate('/leader/members')}
                 />
                 <KPIStatCard
                   label="Active Projects"
@@ -187,6 +158,7 @@ export default function TeamLeaderDashboard({ section = 'overview' }) {
                   accent="orange"
                   trend={projectSummaryStats.delayed > 0 ? `${projectSummaryStats.delayed} delayed` : 'On track'}
                   trendTone={projectSummaryStats.delayed > 0 ? 'negative' : 'positive'}
+                  onClick={() => navigate('/leader/projects?status=ACTIVE')}
                 />
                 <KPIStatCard
                   label="Tasks In Progress"
@@ -194,6 +166,7 @@ export default function TeamLeaderDashboard({ section = 'overview' }) {
                   subtitle={`${data.taskStats.blocked} blocked · ${data.taskStats.delayed} delayed`}
                   icon={Zap}
                   accent="blue"
+                  onClick={() => navigate('/leader/projects?status=ACTIVE')}
                 />
                 <KPIStatCard
                   label="Completed Tasks"
@@ -201,7 +174,86 @@ export default function TeamLeaderDashboard({ section = 'overview' }) {
                   subtitle={`${data.activeSprints.length} active sprint(s)`}
                   icon={CheckCircle2}
                   accent="success"
+                  onClick={() => navigate('/leader/projects?status=COMPLETED')}
                 />
+              </div>
+
+              {/* Active Projects — Clickable Cards */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-[16px] font-extrabold font-display text-[#242321] flex items-center gap-2">
+                      <FolderKanban className="w-4 h-4 text-[#F27645]" />
+                      Active Projects ({activeProjectsList.length})
+                    </h3>
+                    <p className="text-xs text-[#89817B]">
+                      Click any active project to inspect assigned employees, current sprint progress, and team performance.
+                    </p>
+                  </div>
+                </div>
+
+                {activeProjectsList.length === 0 ? (
+                  <div className="card">
+                    <EmptyState
+                      icon={FolderKanban}
+                      title="No active projects assigned yet"
+                      description="Create a project with AI or approve a planning project to start tracking delivery."
+                      action={
+                        <button className="btn-primary text-xs" onClick={() => navigate('/leader/projects/new')}>
+                          <Sparkles className="w-3.5 h-3.5" /> Create AI Project
+                        </button>
+                      }
+                    />
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    {activeProjectsList.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => openProject(p.id)}
+                        className="card-interactive p-5 text-left flex flex-col justify-between gap-4 hover:border-[#F27645]/70 group transition-all"
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FDECE4] text-[#E96335] border border-[#FAD5C5]">
+                              {p.code}
+                            </span>
+                            <StatusBadge status={p.status} />
+                          </div>
+                          <h4 className="text-[15px] font-extrabold font-display text-[#242321] group-hover:text-[#F27645] transition-colors line-clamp-1">
+                            {p.name}
+                          </h4>
+                          <p className="text-xs text-[#55514D] line-clamp-2 min-h-[32px]">
+                            {p.description || 'No description added.'}
+                          </p>
+                        </div>
+
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-2 gap-2 text-[11px] text-[#89817B]">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="w-3 h-3" /> {p.start_date}
+                            </span>
+                            <span className={`flex items-center gap-1 justify-end ${p.is_delayed ? 'text-[#C45D4D] font-semibold' : ''}`}>
+                              Due {p.deadline}
+                            </span>
+                          </div>
+
+                          <ProgressBar value={p.completion_pct} showLabel />
+
+                          <div className="pt-2.5 border-t border-[#EFE4DC] flex items-center justify-between text-[11px]">
+                            <span className="text-[#55514D] font-medium">
+                              {p.completed_tasks ?? 0}/{p.task_count ?? 0} tasks · {p.assigned_employee_count ?? 0} assigned
+                            </span>
+                            <span className="inline-flex items-center gap-1 font-bold text-[#F27645] group-hover:translate-x-0.5 transition-transform">
+                              Details <ArrowRight className="w-3 h-3" />
+                            </span>
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Hero Row: Team Projects (8) + Overall Team Progress Gauge (4) */}
@@ -387,7 +439,11 @@ export default function TeamLeaderDashboard({ section = 'overview' }) {
                     </thead>
                     <tbody className="divide-y divide-[#EFE4DC]">
                       {data.employeePerformance.map((m) => (
-                        <tr key={m.id} className="hover:bg-[#F6EFE9]/60 transition-colors">
+                        <tr
+                          key={m.id}
+                          onClick={() => navigate(`/leader/members?memberId=${m.id}`)}
+                          className="hover:bg-[#F6EFE9]/80 transition-colors cursor-pointer"
+                        >
                           <td className="px-5 py-3.5">
                             <div className="flex items-center gap-2.5">
                               <Avatar name={m.full_name} color={m.avatar_color} size="w-8 h-8 text-[11px]" />
@@ -444,6 +500,7 @@ export default function TeamLeaderDashboard({ section = 'overview' }) {
               title="All Team Projects"
               subtitle="Click Plan to continue drafting or View to inspect sprints and progress"
               searchTermExternal={searchTerm}
+              initialStatusFilter={searchParams.get('status')?.toUpperCase() || 'ALL'}
               onInspect={(p) => openProject(p.id)}
               onPlan={(p) => navigate(`/leader/projects/${p.id}/plan`)}
               onDelete={(p) => setDeleteTarget(p)}

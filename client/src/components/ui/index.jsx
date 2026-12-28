@@ -24,7 +24,16 @@ const KPI_TONES = {
   slate: { bg: 'bg-[#EFE6DF]', text: 'text-[#55514D]', ring: 'ring-[#89817B]/10' },
 };
 
-export function KPIStatCard({ label, value, subtitle, icon: Icon, accent = 'orange', trend, trendTone = 'positive' }) {
+export function KPIStatCard({
+  label,
+  value,
+  subtitle,
+  icon: Icon,
+  accent = 'orange',
+  trend,
+  trendTone = 'positive',
+  onClick,
+}) {
   const tone = KPI_TONES[accent] || KPI_TONES.orange;
   const trendColor =
     trendTone === 'negative'
@@ -33,8 +42,29 @@ export function KPIStatCard({ label, value, subtitle, icon: Icon, accent = 'oran
       ? 'text-[#89817B]'
       : 'text-[#5A9366]';
 
+  const interactiveProps = onClick
+    ? {
+        role: 'button',
+        tabIndex: 0,
+        onClick,
+        onKeyDown: (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onClick();
+          }
+        },
+      }
+    : {};
+
   return (
-    <div className="card-interactive p-5 flex flex-col justify-between gap-3 group">
+    <div
+      {...interactiveProps}
+      className={`card-interactive p-5 flex flex-col justify-between gap-3 group ${
+        onClick
+          ? 'cursor-pointer hover:border-[#F27645]/60 focus:outline-none focus:ring-2 focus:ring-[#F27645]/40'
+          : ''
+      }`}
+    >
       <div className="flex items-start justify-between gap-3">
         {Icon ? (
           <div
@@ -58,7 +88,14 @@ export function KPIStatCard({ label, value, subtitle, icon: Icon, accent = 'oran
           {value}
         </p>
         {subtitle && (
-          <p className="mt-2 text-[11px] text-[#89817B] truncate">{subtitle}</p>
+          <p className="mt-2 text-[11px] text-[#89817B] truncate flex items-center justify-between gap-2">
+            <span className="truncate">{subtitle}</span>
+            {onClick && (
+              <span className="text-[#F27645] font-semibold opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                View →
+              </span>
+            )}
+          </p>
         )}
       </div>
     </div>

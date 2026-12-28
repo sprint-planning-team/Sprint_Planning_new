@@ -8,22 +8,31 @@ import {
   ShieldCheck,
   Sparkles,
   BarChart3,
-  Users,
   User,
   Briefcase,
   Building2,
   KeyRound,
-  Plus,
-  Trash2,
-  Copy,
   CheckCircle2,
-  ArrowRight,
 } from 'lucide-react';
 import { useAuth, roleHomePath } from '../context/AuthContext';
 import { api } from '../api/client';
 import { Alert } from '../components/ui';
 
 const ORG_ROLES = [
+  {
+    value: 'COMPANY_HEAD',
+    label: 'Company Head',
+    defaultExp: 'LEAD',
+    placeholder: 'Head / Administrator',
+    hint: 'Register a new organization or join an existing one with its unique code. Add teams & employees inside People Management after signup.',
+  },
+  {
+    value: 'TEAM_LEADER',
+    label: 'Team Lead',
+    defaultExp: 'LEAD',
+    placeholder: 'Engineering Manager / Team Lead',
+    hint: 'AI Planning Studio & allocation tools. Requires your organization code.',
+  },
   {
     value: 'EMPLOYEE',
     label: 'Employee',
@@ -38,32 +47,7 @@ const ORG_ROLES = [
     placeholder: 'Trainee / Intern',
     hint: 'Trainee workspace (60h/sprint). Requires your organization code.',
   },
-  {
-    value: 'TEAM_LEADER',
-    label: 'Team Lead',
-    defaultExp: 'LEAD',
-    placeholder: 'Engineering Manager / Team Lead',
-    hint: 'AI Planning Studio & allocation tools. Requires your organization code.',
-  },
-  {
-    value: 'COMPANY_HEAD',
-    label: 'Company Head',
-    defaultExp: 'LEAD',
-    placeholder: 'Head / Executive',
-    hint: 'Create a new isolated organization or join an existing one with its unique code.',
-  },
 ];
-
-const emptyLeadRow = () => ({ fullName: '', email: '', teamName: '', password: '' });
-const emptyEmployeeRow = () => ({
-  fullName: '',
-  email: '',
-  title: '',
-  teamName: '',
-  experienceLevel: 'MID',
-  skills: '',
-  password: '',
-});
 
 export default function LoginPage() {
   const { login, register } = useAuth();
@@ -79,11 +63,11 @@ export default function LoginPage() {
   // Sign Up state
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [orgRole, setOrgRole] = useState('EMPLOYEE');
+  const [orgRole, setOrgRole] = useState('COMPANY_HEAD');
   const [signupPassword, setSignupPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [title, setTitle] = useState('');
-  const [experienceLevel, setExperienceLevel] = useState('MID');
+  const [experienceLevel, setExperienceLevel] = useState('LEAD');
   const [teamId, setTeamId] = useState('');
   const [teams, setTeams] = useState([]);
 
@@ -94,14 +78,6 @@ export default function LoginPage() {
   const [verifiedOrg, setVerifiedOrg] = useState(null);
   const [verifyingOrg, setVerifyingOrg] = useState(false);
   const [orgVerifyError, setOrgVerifyError] = useState('');
-
-  // Onboarding Team Leads & Employees (for new organization)
-  const [teamLeads, setTeamLeads] = useState([]);
-  const [employees, setEmployees] = useState([]);
-
-  // Post-creation summary for newly created organization
-  const [createdOrgSummary, setCreatedOrgSummary] = useState(null);
-  const [copiedCode, setCopiedCode] = useState(false);
 
   const selectedRoleCfg = ORG_ROLES.find((r) => r.value === orgRole) || ORG_ROLES[0];
   const isCompanyHead = orgRole === 'COMPANY_HEAD';
@@ -189,14 +165,6 @@ export default function LoginPage() {
     }
   };
 
-  const updateLeadRow = (idx, field, value) => {
-    setTeamLeads((prev) => prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row)));
-  };
-
-  const updateEmployeeRow = (idx, field, value) => {
-    setEmployees((prev) => prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row)));
-  };
-
   const handleSignIn = async (e) => {
     e.preventDefault();
     setError('');
@@ -257,18 +225,11 @@ export default function LoginPage() {
         companyName: isCompanyHead ? companyName.trim() : undefined,
         orgMode: isCompanyHead ? orgMode : undefined,
         orgCode: needsExistingOrgCode ? orgCode.trim().toUpperCase() : undefined,
-        teamLeads: isCompanyHead && orgMode === 'NEW' ? teamLeads : undefined,
-        employees: isCompanyHead && orgMode === 'NEW' ? employees : undefined,
       });
       setServerStatus('ready');
 
-      if (res.isNewOrganization && res.organization?.org_code) {
-        setCreatedOrgSummary({
-          organization: res.organization,
-          user: res.user,
-          onboardedMembers: res.onboardedMembers || [],
-          emailDispatch: res.emailDispatch || null,
-        });
+      if (res.isNewOrganization) {
+        navigate('/company?onboarding=1', { replace: true });
         return;
       }
 
@@ -279,147 +240,6 @@ export default function LoginPage() {
       setSubmitting(false);
     }
   };
-
-  const leadTeamNames = Array.from(
-    new Set(teamLeads.map((l) => l.teamName.trim()).filter(Boolean))
-  );
-
-  // Post-Creation Organization Code Confirmation View
-  if (createdOrgSummary) {
-    const { organization, onboardedMembers, emailDispatch, user } = createdOrgSummary;
-    const copyCode = () => {
-      navigator.clipboard?.writeText(organization.org_code);
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2000);
-    };
-    const copyAllSummary = () => {
-      const lines = [
-        `Organization: ${organization.name}`,
-        `Organization Code: ${organization.org_code}`,
-        '',
-        ...onboardedMembers.map(
-          (m) =>
-            `${m.role === 'TEAM_LEADER' ? 'Team Lead' : 'Employee'}: ${m.full_name} | Email: ${m.email} | ID: ${m.employee_id} | Team: ${m.team_name} | Temp Password: ${m.tempPassword}`
-        ),
-      ];
-      navigator.clipboard?.writeText(lines.join('\n'));
-    };
-
-    return (
-      <div className="min-h-screen bg-[#F1E7E1] flex items-center justify-center p-6">
-        <div className="w-full max-w-2xl card p-8 shadow-card-hover space-y-6">
-          <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#ECF4EE] border border-[#CEE3D3] text-[#4F855A] flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="text-2xl font-extrabold font-display text-[#242321]">
-                Organization Created!
-              </h2>
-              <p className="text-xs text-[#89817B] mt-1">
-                <strong>{organization.name}</strong> is completely isolated from every other organization on SprintIQ.
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-2xl bg-[#111111] text-white p-5 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-[11px] uppercase tracking-wider text-[#B5AEA8] font-semibold">
-                Your Unique Organization Code
-              </p>
-              <p className="text-2xl sm:text-3xl font-mono font-extrabold tracking-widest text-[#F27645] mt-1">
-                {organization.org_code}
-              </p>
-              <p className="text-[11px] text-[#89817B] mt-1">
-                Share this code only with authorized Company Heads, Team Leads, and Employees of {organization.name}.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={copyCode}
-              className="px-4 py-2 rounded-full bg-white text-[#111111] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#FCF8F4]"
-            >
-              {copiedCode ? <CheckCircle2 className="w-3.5 h-3.5 text-[#4F855A]" /> : <Copy className="w-3.5 h-3.5" />}
-              {copiedCode ? 'Copied!' : 'Copy Code'}
-            </button>
-          </div>
-
-          {onboardedMembers.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold font-display text-[#242321]">
-                  Onboarded Team Leads &amp; Employees ({onboardedMembers.length})
-                </h3>
-                <button
-                  type="button"
-                  onClick={copyAllSummary}
-                  className="btn-secondary text-[11px] py-1 px-3"
-                >
-                  <Copy className="w-3 h-3" /> Copy Credentials
-                </button>
-              </div>
-
-              {emailDispatch && (
-                <Alert
-                  variant={emailDispatch.smtpConfigured ? 'success' : 'info'}
-                  title={
-                    emailDispatch.smtpConfigured
-                      ? `Invite emails sent to ${emailDispatch.sent}/${emailDispatch.total} member(s)`
-                      : 'Invite emails logged (SMTP not configured)'
-                  }
-                >
-                  {emailDispatch.smtpConfigured
-                    ? 'Every added Team Lead and Employee received the Organization Code and login credentials via email.'
-                    : 'Credentials were saved in the Organization email log. Configure SMTP_* in .env for live inbox delivery, or share the credentials below.'}
-                </Alert>
-              )}
-
-              <div className="border border-[#E9DCD5] rounded-2xl overflow-x-auto max-h-56">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="table-head">
-                    <tr>
-                      <th className="px-3.5 py-2.5">Name / Email</th>
-                      <th className="px-3 py-2.5">Role</th>
-                      <th className="px-3 py-2.5">Team</th>
-                      <th className="px-3.5 py-2.5">Temp Password</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#EFE4DC]">
-                    {onboardedMembers.map((m) => (
-                      <tr key={m.id}>
-                        <td className="px-3.5 py-2.5">
-                          <p className="font-semibold text-[#242321]">{m.full_name}</p>
-                          <p className="text-[11px] text-[#89817B]">{m.email} · {m.employee_id}</p>
-                        </td>
-                        <td className="px-3 py-2.5 font-medium text-[#55514D]">
-                          {m.role === 'TEAM_LEADER' ? 'Team Lead' : 'Employee'}
-                        </td>
-                        <td className="px-3 py-2.5 text-[#55514D]">{m.team_name}</td>
-                        <td className="px-3.5 py-2.5 font-mono text-[#E96335] font-semibold">
-                          {m.tempPassword}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          <div className="flex justify-end pt-2 border-t border-[#E9DCD5]">
-            <button
-              type="button"
-              className="btn-primary px-6 py-2.5"
-              onClick={() => navigate(roleHomePath(user.role), { replace: true })}
-            >
-              Continue to Dashboard
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#F1E7E1]">
@@ -479,7 +299,7 @@ export default function LoginPage() {
 
       {/* Right Warm Minimalist Auth Card */}
       <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-10 overflow-y-auto">
-        <div className={`w-full ${mode === 'signup' && isCompanyHead && orgMode === 'NEW' ? 'max-w-2xl' : 'max-w-md'} space-y-6 transition-all`}>
+        <div className="w-full max-w-md space-y-6 transition-all">
           <Link to="/" className="flex items-center gap-2.5 lg:hidden justify-center">
             <div className="w-9 h-9 rounded-xl bg-[#F27645] flex items-center justify-center text-white shadow-pill">
               <Zap className="w-5 h-5 fill-current" />
@@ -859,171 +679,9 @@ export default function LoginPage() {
                   </div>
                 )}
 
-                {/* NEW ORGANIZATION: Team Leads & Employees Onboarding Data */}
                 {isCompanyHead && orgMode === 'NEW' && (
-                  <div className="space-y-4 pt-2 border-t border-[#E9DCD5]">
-                    {/* Team Leads */}
-                    <div className="rounded-2xl bg-[#FBF6F2] border border-[#E9DCD5] p-4 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-xs font-bold text-[#242321] flex items-center gap-1.5">
-                            <Users className="w-3.5 h-3.5 text-[#F27645]" />
-                            Team Leads Data
-                          </p>
-                          <p className="text-[10px] text-[#89817B]">
-                            Add Team Leads and their teams (blank password auto-generates &amp; emails invite).
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setTeamLeads((prev) => [...prev, emptyLeadRow()])}
-                          className="btn-secondary text-[11px] py-1 px-2.5"
-                        >
-                          <Plus className="w-3 h-3" /> Add Team Lead
-                        </button>
-                      </div>
-
-                      {teamLeads.length === 0 ? (
-                        <p className="text-[11px] text-[#89817B] italic">
-                          No team leads added yet. You can add them now or later inside your dashboard.
-                        </p>
-                      ) : (
-                        <div className="space-y-2.5">
-                          {teamLeads.map((lead, idx) => (
-                            <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white/80 p-2.5 rounded-xl border border-[#E9DCD5]">
-                              <input
-                                className="input text-xs py-1.5 sm:col-span-3"
-                                placeholder="Full name *"
-                                value={lead.fullName}
-                                onChange={(e) => updateLeadRow(idx, 'fullName', e.target.value)}
-                              />
-                              <input
-                                type="email"
-                                className="input text-xs py-1.5 sm:col-span-3"
-                                placeholder="Work email *"
-                                value={lead.email}
-                                onChange={(e) => updateLeadRow(idx, 'email', e.target.value)}
-                              />
-                              <input
-                                className="input text-xs py-1.5 sm:col-span-3"
-                                placeholder="Team name (e.g. Core)"
-                                value={lead.teamName}
-                                onChange={(e) => updateLeadRow(idx, 'teamName', e.target.value)}
-                              />
-                              <input
-                                type="text"
-                                className="input text-xs py-1.5 sm:col-span-2"
-                                placeholder="Pass (auto)"
-                                value={lead.password}
-                                onChange={(e) => updateLeadRow(idx, 'password', e.target.value)}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => setTeamLeads((prev) => prev.filter((_, i) => i !== idx))}
-                                className="p-1.5 text-[#89817B] hover:text-[#C45D4D] sm:col-span-1 justify-self-center"
-                                aria-label="Remove team lead"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Employees */}
-                    <div className="rounded-2xl bg-[#FBF6F2] border border-[#E9DCD5] p-4 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-xs font-bold text-[#242321] flex items-center gap-1.5">
-                            <Users className="w-3.5 h-3.5 text-[#4C7BB0]" />
-                            Employees Data
-                          </p>
-                          <p className="text-[10px] text-[#89817B]">
-                            Add employees with their email (used to deliver Product ID &amp; Password on task assignment).
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setEmployees((prev) => [...prev, emptyEmployeeRow()])}
-                          className="btn-secondary text-[11px] py-1 px-2.5"
-                        >
-                          <Plus className="w-3 h-3" /> Add Employee
-                        </button>
-                      </div>
-
-                      {employees.length === 0 ? (
-                        <p className="text-[11px] text-[#89817B] italic">
-                          No employees added yet. You can add them now or later from Organization &amp; People.
-                        </p>
-                      ) : (
-                        <div className="space-y-2.5">
-                          <datalist id="org-lead-teams">
-                            {leadTeamNames.map((t) => (
-                              <option key={t} value={t} />
-                            ))}
-                          </datalist>
-                          {employees.map((emp, idx) => (
-                            <div key={idx} className="bg-white/80 p-2.5 rounded-xl border border-[#E9DCD5] space-y-2">
-                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                                <input
-                                  className="input text-xs py-1.5 sm:col-span-4"
-                                  placeholder="Full name *"
-                                  value={emp.fullName}
-                                  onChange={(e) => updateEmployeeRow(idx, 'fullName', e.target.value)}
-                                />
-                                <input
-                                  type="email"
-                                  className="input text-xs py-1.5 sm:col-span-4"
-                                  placeholder="Work email *"
-                                  value={emp.email}
-                                  onChange={(e) => updateEmployeeRow(idx, 'email', e.target.value)}
-                                />
-                                <input
-                                  list="org-lead-teams"
-                                  className="input text-xs py-1.5 sm:col-span-3"
-                                  placeholder="Team name"
-                                  value={emp.teamName}
-                                  onChange={(e) => updateEmployeeRow(idx, 'teamName', e.target.value)}
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => setEmployees((prev) => prev.filter((_, i) => i !== idx))}
-                                  className="p-1.5 text-[#89817B] hover:text-[#C45D4D] sm:col-span-1 justify-self-center"
-                                  aria-label="Remove employee"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <input
-                                  className="input text-xs py-1.5"
-                                  placeholder="Job title (e.g. Backend Dev)"
-                                  value={emp.title}
-                                  onChange={(e) => updateEmployeeRow(idx, 'title', e.target.value)}
-                                />
-                                <input
-                                  className="input text-xs py-1.5"
-                                  placeholder="Skills (comma-separated)"
-                                  value={emp.skills}
-                                  onChange={(e) => updateEmployeeRow(idx, 'skills', e.target.value)}
-                                />
-                                <select
-                                  className="input text-xs py-1.5"
-                                  value={emp.experienceLevel}
-                                  onChange={(e) => updateEmployeeRow(idx, 'experienceLevel', e.target.value)}
-                                >
-                                  <option value="JUNIOR">Junior</option>
-                                  <option value="MID">Mid-Level</option>
-                                  <option value="SENIOR">Senior</option>
-                                  <option value="LEAD">Lead</option>
-                                </select>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                  <div className="rounded-2xl bg-[#ECF4EE] border border-[#CEE3D3] px-4 py-3 text-[11px] text-[#2D5535] leading-relaxed">
+                    After creating your organization, you&apos;ll be redirected to your dashboard where you can bulk-import Team Leads &amp; Employees from Excel/CSV or add them manually in <strong>People Management</strong>.
                   </div>
                 )}
 
@@ -1034,7 +692,7 @@ export default function LoginPage() {
                       {isCompanyHead && orgMode === 'NEW' ? 'Creating Organization...' : 'Creating account...'}
                     </>
                   ) : isCompanyHead && orgMode === 'NEW' ? (
-                    'Create Organization & Generate Code'
+                    'Create Organization & Go to Dashboard'
                   ) : (
                     'Create Account'
                   )}

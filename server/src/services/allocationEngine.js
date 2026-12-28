@@ -37,7 +37,7 @@ async function getTeamMemberProfiles(teamId, excludeProjectId = null, options = 
     includeAllOrg && organizationId
       ? await queryAll(
           `SELECT DISTINCT u.id, u.employee_id, u.full_name, u.email, u.role, u.title,
-                  u.experience_level, u.years_experience, u.avatar_color,
+                  u.department, u.experience_level, u.years_experience, u.avatar_color,
                   COALESCE(ec.max_capacity_hours, 80) AS max_capacity_hours,
                   COALESCE(ec.hours_per_day, 8) AS hours_per_day,
                   COALESCE(ec.working_days_per_week, 5) AS working_days_per_week
@@ -49,7 +49,7 @@ async function getTeamMemberProfiles(teamId, excludeProjectId = null, options = 
         )
       : await queryAll(
           `SELECT DISTINCT u.id, u.employee_id, u.full_name, u.email, u.role, u.title,
-                  u.experience_level, u.years_experience, u.avatar_color,
+                  u.department, u.experience_level, u.years_experience, u.avatar_color,
                   COALESCE(ec.max_capacity_hours, 80) AS max_capacity_hours,
                   COALESCE(ec.hours_per_day, 8) AS hours_per_day,
                   COALESCE(ec.working_days_per_week, 5) AS working_days_per_week

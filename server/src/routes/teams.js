@@ -143,18 +143,30 @@ router.get('/leader-overview', requireRole('TEAM_LEADER'), async (req, res, next
         m.max_capacity_hours > 0 ? Math.round((m.current_workload / m.max_capacity_hours) * 1000) / 10 : 0,
     }));
 
-    const projects = await queryAll(
-      `SELECT p.*, t.name AS team_name,
+    const projectsRaw = await queryAll(
+      `SELECT p.*, t.name AS team_name, t.department AS team_department,
               (SELECT COUNT(*) FROM sprints s WHERE s.project_id = p.id) AS sprint_count,
+              (SELECT s.name FROM sprints s WHERE s.project_id = p.id AND s.status IN ('ACTIVE','DELAYED') ORDER BY s.sprint_number ASC LIMIT 1) AS active_sprint_name,
               (SELECT COUNT(*) FROM tasks tk WHERE tk.project_id = p.id) AS task_count,
               (SELECT COUNT(*) FROM tasks tk WHERE tk.project_id = p.id AND tk.status = 'COMPLETED') AS completed_tasks,
-              (SELECT COUNT(*) FROM tasks tk WHERE tk.project_id = p.id AND tk.is_delayed = 1) AS delayed_tasks
+              (SELECT COUNT(*) FROM tasks tk WHERE tk.project_id = p.id AND tk.status = 'IN_PROGRESS') AS in_progress_tasks,
+              (SELECT COUNT(*) FROM tasks tk WHERE tk.project_id = p.id AND tk.status != 'COMPLETED') AS pending_tasks,
+              (SELECT COUNT(*) FROM tasks tk WHERE tk.project_id = p.id AND tk.is_delayed = 1) AS delayed_tasks,
+              (SELECT COUNT(DISTINCT ta.employee_id) FROM task_assignments ta JOIN tasks tk ON tk.id = ta.task_id WHERE tk.project_id = p.id) AS assigned_employee_count
        FROM projects p
        JOIN teams t ON t.id = p.team_id
-       WHERE p.team_id = ANY($1::int[])
+       WHERE p.organization_id = $2 AND (p.team_id = ANY($1::int[]) OR p.created_by = $3)
        ORDER BY p.updated_at DESC`,
-      [teamIds]
+      [teamIds, req.user.organization_id, req.user.id]
     );
+
+    const projects = projectsRaw.map((p) => {
+      const copy = { ...p };
+      delete copy.access_password_hash;
+      delete copy.access_password_enc;
+      return copy;
+    });
+    const activeProjects = projects.filter((p) => p.status === 'ACTIVE' || p.status === 'DELAYED');
 
     const activeSprints = await queryAll(
       `SELECT s.*, p.name AS project_name, p.code AS project_code, t.name AS team_name,
@@ -243,6 +255,7 @@ router.get('/leader-overview', requireRole('TEAM_LEADER'), async (req, res, next
       teams,
       members,
       projects,
+      activeProjects,
       activeSprints,
       delayedTasks,
       taskStats: {

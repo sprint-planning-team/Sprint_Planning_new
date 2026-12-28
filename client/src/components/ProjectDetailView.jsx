@@ -423,7 +423,9 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
                         <Avatar name={ep.full_name} color={ep.avatar_color} />
                         <div>
                           <p className="font-semibold text-[#242321]">{ep.full_name}</p>
-                          <p className="text-[11px] text-[#89817B]">{ep.title}</p>
+                          <p className="text-[11px] text-[#89817B]">
+                            {ep.employee_code ? `${ep.employee_code} · ` : ''}{ep.title}
+                          </p>
                         </div>
                       </div>
                     </td>
