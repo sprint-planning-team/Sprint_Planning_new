@@ -26,6 +26,8 @@ export default function ProjectSummaryTable({
   const [pageSize, setPageSize] = useState(10); // 10 | 5 | 20 | 50 | 0 (All)
   const [currentPage, setCurrentPage] = useState(1);
 
+  const search = searchTermExternal !== undefined ? searchTermExternal : localSearch;
+
   useEffect(() => {
     setStatusFilter(normalizedInitial);
     setCurrentPage(1);
@@ -34,8 +36,6 @@ export default function ProjectSummaryTable({
   useEffect(() => {
     setCurrentPage(1);
   }, [search, statusFilter, pageSize]);
-
-  const search = searchTermExternal !== undefined ? searchTermExternal : localSearch;
 
   const toggleSort = (key) => {
     setSortBy((prev) =>
