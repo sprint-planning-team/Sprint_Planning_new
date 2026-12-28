@@ -260,7 +260,7 @@ export default function TeamLeaderDashboard({ section = 'overview' }) {
               </div>
 
               {/* Hero Row: Team Projects (8) + Overall Team Progress Gauge (4) */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 <div className="lg:col-span-8 min-w-0">
                   <ProjectSummaryTable
                     projects={data.projects}

@@ -13,16 +13,11 @@ import {
   ShieldCheck,
   Wifi,
   WifiOff,
-  History,
   BarChart3,
   Bell,
-  ChevronLeft,
-  ChevronRight,
   Plus,
   ChevronDown,
   Clock,
-  KanbanSquare,
-  Building2,
 } from 'lucide-react';
 import { useAuth, formatRole } from '../context/AuthContext';
 import { useSync } from '../context/SyncContext';
@@ -68,17 +63,17 @@ export function NotificationPanel({ toasts = [], connected, onDismiss }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="relative w-9 h-9 rounded-full bg-[#FCF8F4] border border-[#E9DCD5] flex items-center justify-center text-[#55514D] hover:text-[#242321] hover:border-[#DCCDC5] transition-colors"
+        className="relative w-9 h-9 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-[#E8E2DC] hover:bg-white/15 hover:text-white transition-colors"
         aria-label="Notifications"
       >
         <Bell className="w-4 h-4" />
         {toasts.length > 0 && (
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#F27645] ring-2 ring-[#FCF8F4]" />
+          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#F27645] ring-2 ring-[#111111]" />
         )}
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-80 bg-[#FCF8F4] border border-[#E9DCD5] rounded-2xl shadow-card-hover z-40 overflow-hidden">
+        <div className="absolute right-0 mt-2 w-80 bg-[#FCF8F4] border border-[#E9DCD5] rounded-2xl shadow-card-hover z-50 overflow-hidden text-[#55514D]">
           <div className="px-4 py-3 border-b border-[#E9DCD5] flex items-center justify-between">
             <span className="text-xs font-bold font-display text-[#242321]">Live Notifications</span>
             <span
@@ -138,18 +133,18 @@ export function ProfileDropdown({ user, onLogout }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2.5 pl-1.5 pr-3 py-1 rounded-full bg-[#FCF8F4] border border-[#E9DCD5] hover:border-[#DCCDC5] transition-colors"
+        className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-white/10 border border-white/15 hover:bg-white/15 transition-colors"
       >
         <Avatar name={user?.full_name} color={user?.avatar_color} size="w-7 h-7 text-[10px]" />
-        <div className="hidden md:block text-left leading-tight">
-          <p className="text-xs font-semibold text-[#242321] max-w-[120px] truncate">{user?.full_name}</p>
-          <p className="text-[10px] text-[#89817B]">{formatRole(user?.role)}</p>
+        <div className="hidden xl:block text-left leading-tight">
+          <p className="text-xs font-semibold text-white max-w-[110px] truncate">{user?.full_name}</p>
+          <p className="text-[10px] text-[#B5AEA8]">{formatRole(user?.role)}</p>
         </div>
-        <ChevronDown className="w-3.5 h-3.5 text-[#89817B] hidden md:block" />
+        <ChevronDown className="w-3.5 h-3.5 text-[#B5AEA8] hidden sm:block" />
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-56 bg-[#FCF8F4] border border-[#E9DCD5] rounded-2xl shadow-card-hover z-40 overflow-hidden">
+        <div className="absolute right-0 mt-2 w-60 bg-[#FCF8F4] border border-[#E9DCD5] rounded-2xl shadow-card-hover z-50 overflow-hidden text-[#55514D]">
           <div className="px-4 py-3 border-b border-[#E9DCD5]">
             <p className="text-xs font-bold text-[#242321] truncate">{user?.full_name}</p>
             <p className="text-[11px] text-[#89817B] truncate">{user?.email}</p>
@@ -157,6 +152,14 @@ export function ProfileDropdown({ user, onLogout }) {
               <ShieldCheck className="w-3 h-3" />
               {formatRole(user?.role)} · {user?.employee_id}
             </div>
+            {user?.organization?.name && (
+              <p className="text-[10px] text-[#89817B] mt-1.5 truncate">
+                Org: <strong className="text-[#242321]">{user.organization.name}</strong>
+                {user?.organization?.org_code && (user?.role === 'COMPANY_HEAD' || user?.role === 'TEAM_LEADER')
+                  ? ` (${user.organization.org_code})`
+                  : ''}
+              </p>
+            )}
           </div>
           <div className="p-1.5">
             <button
@@ -174,250 +177,31 @@ export function ProfileDropdown({ user, onLogout }) {
   );
 }
 
-export function AppSidebar({
-  user,
-  navItems,
-  collapsed,
-  onToggleCollapse,
-  mobileOpen,
-  onCloseMobile,
-  onCreateProject,
-  onLogout,
-}) {
-  return (
-    <>
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 z-30 bg-[#111111]/60 backdrop-blur-[1px] lg:hidden"
-          onClick={onCloseMobile}
-        />
-      )}
-
-      <aside
-        className={`fixed inset-y-0 left-0 z-40 bg-[#111111] text-[#D8D1CC] flex flex-col border-r border-[#22201E] transition-all duration-200 lg:static lg:z-auto ${
-          collapsed ? 'lg:w-[78px]' : 'lg:w-[252px]'
-        } w-[252px] ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
-      >
-        {/* Brand Header */}
-        <div className="h-[68px] px-4 flex items-center justify-between border-b border-[#22201E] shrink-0">
-          <NavLink to="/" className="flex items-center gap-2.5 min-w-0 hover:opacity-90 transition-opacity" title="Go to SprintIQ Home">
-            <div className="w-9 h-9 rounded-xl bg-[#F27645] flex items-center justify-center text-white shadow-pill shrink-0">
-              <Zap className="w-4 h-4 fill-current" />
-            </div>
-            {!collapsed && (
-              <div className="min-w-0">
-                <p className="text-[15px] font-extrabold font-display text-white leading-tight tracking-tight">
-                  SprintIQ
-                </p>
-                <p className="text-[10px] text-[#89817B] font-medium tracking-wider uppercase">
-                  AI Workspace
-                </p>
-              </div>
-            )}
-          </NavLink>
-
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            className="lg:hidden p-1.5 rounded-lg text-[#89817B] hover:text-white hover:bg-[#1F1E1C]"
-            aria-label="Close sidebar"
-          >
-            <X className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            className="hidden lg:flex w-6 h-6 rounded-full bg-[#1B1A19] border border-[#2A2826] items-center justify-center text-[#89817B] hover:text-white hover:border-[#F27645]/60 transition-colors"
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
-          </button>
-        </div>
-
-        {/* Prominent Create Project Action for Team Leaders */}
-        {user?.role === 'TEAM_LEADER' && (
-          <div className="px-3 pt-4 pb-1 shrink-0">
-            <button
-              type="button"
-              onClick={onCreateProject}
-              title="Create New Project"
-              className={`w-full flex items-center ${
-                collapsed ? 'justify-center px-0' : 'gap-2.5 px-3.5'
-              } py-2.5 rounded-full bg-white text-[#111111] text-xs font-bold hover:bg-[#FCF8F4] transition-all group`}
-            >
-              <span className="w-6 h-6 rounded-full bg-[#F27645] text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              </span>
-              {!collapsed && <span className="truncate">Create new project</span>}
-            </button>
-          </div>
-        )}
-
-        {/* Navigation Links */}
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {!collapsed && (
-            <p className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-[0.09em] text-[#6D6661]">
-              {formatRole(user?.role)}
-            </p>
-          )}
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                onClick={onCloseMobile}
-                title={collapsed ? item.label : undefined}
-                className={({ isActive }) =>
-                  `relative flex items-center ${
-                    collapsed ? 'justify-center px-0' : 'gap-3 px-3.5'
-                  } py-2.5 rounded-xl text-[13px] font-medium transition-all duration-150 ${
-                    isActive
-                      ? 'bg-white/[0.1] text-white shadow-sm'
-                      : 'text-[#B5AEA8] hover:bg-white/[0.05] hover:text-white'
-                  }`
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    {isActive && (
-                      <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-[#F27645]" />
-                    )}
-                    <Icon
-                      className={`w-[17px] h-[17px] shrink-0 transition-colors ${
-                        isActive ? 'text-[#F27645]' : 'text-[#A8A09A]'
-                      }`}
-                    />
-                    {!collapsed && <span className="truncate">{item.label}</span>}
-                  </>
-                )}
-              </NavLink>
-            );
-          })}
-        </nav>
-
-        {/* Role Scope Indicator */}
-        {!collapsed && (
-          <div className="px-3 pb-3">
-            <div className="rounded-2xl bg-[#1A1918] border border-[#262422] p-3">
-              <div className="flex items-center gap-2 text-[11px] text-white font-semibold">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#78AD83] shrink-0" />
-                <span className="truncate">{user?.organization?.name || formatRole(user?.role)}</span>
-              </div>
-              <p className="text-[10px] text-[#89817B] mt-1 leading-relaxed">
-                {user?.organization?.org_code && (user?.role === 'COMPANY_HEAD' || user?.role === 'TEAM_LEADER')
-                  ? `Org Code: ${user.organization.org_code}`
-                  : user?.role === 'COMPANY_HEAD'
-                  ? 'Isolated executive oversight across your org'
-                  : user?.role === 'TEAM_LEADER'
-                  ? 'Manage sprints & workload for your teams'
-                  : 'Focused view of your assigned tasks'}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* User Footer */}
-        <div className={`p-3 border-t border-[#22201E] flex items-center ${collapsed ? 'justify-center' : 'gap-2.5'}`}>
-          <Avatar name={user?.full_name} color={user?.avatar_color} size="w-9 h-9 text-xs" />
-          {!collapsed && (
-            <>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-white truncate">{user?.full_name}</p>
-                <p className="text-[10px] text-[#89817B] truncate">{user?.employee_id}</p>
-              </div>
-              <button
-                type="button"
-                onClick={onLogout}
-                title="Sign out"
-                className="p-2 rounded-lg text-[#89817B] hover:text-white hover:bg-[#1F1E1C] transition-colors"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </>
-          )}
-        </div>
-      </aside>
-    </>
-  );
-}
-
-export function TopNavigation({
-  title,
-  breadcrumb,
-  searchValue,
-  onSearchChange,
-  searchPlaceholder,
-  connected,
-  toasts,
-  onDismissToast,
-  user,
-  onLogout,
-  onOpenMobile,
-}) {
-  return (
-    <header className="sticky top-0 z-20 h-[68px] bg-[#F1E7E1]/85 backdrop-blur-md border-b border-[#E9DCD5] px-4 lg:px-8 flex items-center justify-between gap-4">
-      <div className="flex items-center gap-3 min-w-0">
-        <button
-          type="button"
-          className="lg:hidden p-2 -ml-1 rounded-full bg-[#FCF8F4] border border-[#E9DCD5] text-[#242321]"
-          onClick={onOpenMobile}
-          aria-label="Open menu"
-        >
-          <Menu className="w-4 h-4" />
-        </button>
-        <div className="min-w-0">
-          {breadcrumb && (
-            <p className="text-[10px] font-medium text-[#89817B] truncate hidden sm:block">
-              {breadcrumb}
-            </p>
-          )}
-          <h1 className="text-base lg:text-[18px] font-bold font-display text-[#242321] truncate leading-tight">
-            {title}
-          </h1>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-2.5 shrink-0">
-        {onSearchChange && (
-          <SearchBar
-            value={searchValue}
-            onChange={onSearchChange}
-            placeholder={searchPlaceholder || 'Search projects...'}
-            className="hidden md:block w-56 xl:w-64"
-          />
-        )}
-
-        <div
-          className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold border ${
-            connected
-              ? 'bg-[#ECF4EE] text-[#4F855A] border-[#CEE3D3]'
-              : 'bg-[#FCF8F4] text-[#89817B] border-[#E9DCD5]'
-          }`}
-        >
-          <span className={`w-1.5 h-1.5 rounded-full ${connected ? 'bg-[#78AD83] animate-pulse' : 'bg-[#AAA19A]'}`} />
-          <span>{connected ? 'Live' : 'Syncing'}</span>
-        </div>
-
-        <NotificationPanel toasts={toasts} connected={connected} onDismiss={onDismissToast} />
-        <ProfileDropdown user={user} onLogout={onLogout} />
-      </div>
-    </header>
-  );
-}
-
-export function PageHeader({ title, subtitle, actions }) {
+export function PageHeader({ title, breadcrumb, subtitle, actions, searchValue, onSearchChange, searchPlaceholder }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
       <div className="min-w-0">
+        {breadcrumb && (
+          <p className="text-[10px] font-medium text-[#89817B] mb-0.5 truncate">
+            {breadcrumb}
+          </p>
+        )}
         <h2 className="text-xl lg:text-2xl font-extrabold font-display text-[#242321] tracking-tight">
           {title}
         </h2>
         {subtitle && <p className="text-xs sm:text-[13px] text-[#89817B] mt-1">{subtitle}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
+      <div className="flex flex-wrap items-center gap-2.5">
+        {onSearchChange && (
+          <SearchBar
+            value={searchValue}
+            onChange={onSearchChange}
+            placeholder={searchPlaceholder || 'Search projects...'}
+            className="w-56 xl:w-64"
+          />
+        )}
+        {actions}
+      </div>
     </div>
   );
 }
@@ -435,8 +219,7 @@ export default function Layout({
   const { user, logout } = useAuth();
   const { connected, toasts, dismissToast } = useSync();
   const navigate = useNavigate();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navItems = getNavItems(user?.role);
 
@@ -448,43 +231,151 @@ export default function Layout({
   const breadcrumb = `SprintIQ  /  ${formatRole(user?.role)}  /  ${title}`;
 
   return (
-    <div className="min-h-screen flex bg-[#F1E7E1] text-[#55514D]">
-      <AppSidebar
-        user={user}
-        navItems={navItems}
-        collapsed={collapsed}
-        onToggleCollapse={() => setCollapsed((c) => !c)}
-        mobileOpen={sidebarOpen}
-        onCloseMobile={() => setSidebarOpen(false)}
-        onCreateProject={() => {
-          setSidebarOpen(false);
-          navigate('/leader/projects/new');
-        }}
-        onLogout={handleLogout}
-      />
+    <div className="min-h-screen flex flex-col bg-[#F1E7E1] text-[#55514D]">
+      {/* Sticky Obsidian Top Navigation Bar (replaces left sidebar for full-width workspace) */}
+      <header className="sticky top-0 z-30 bg-[#111111]/95 backdrop-blur-md border-b border-[#262422] text-white">
+        <div className="max-w-[1520px] mx-auto px-4 lg:px-8 h-[64px] flex items-center justify-between gap-4">
+          {/* Left: Brand + Primary Nav Links */}
+          <div className="flex items-center gap-5 min-w-0">
+            <NavLink
+              to="/"
+              className="flex items-center gap-2.5 shrink-0 hover:opacity-90 transition-opacity"
+              title="Go to SprintIQ Home"
+            >
+              <div className="w-8 h-8 rounded-xl bg-[#F27645] flex items-center justify-center text-white shadow-pill">
+                <Zap className="w-4 h-4 fill-current" />
+              </div>
+              <div className="leading-none">
+                <p className="text-[15px] font-extrabold font-display text-white tracking-tight">
+                  SprintIQ
+                </p>
+                {user?.organization?.name && (
+                  <p className="text-[9px] text-[#89817B] font-medium max-w-[110px] truncate mt-0.5 hidden sm:block">
+                    {user.organization.name}
+                  </p>
+                )}
+              </div>
+            </NavLink>
 
-      <div className="flex-1 flex flex-col min-w-0">
-        <TopNavigation
-          title={title}
-          breadcrumb={breadcrumb}
-          searchValue={searchValue}
-          onSearchChange={onSearchChange}
-          searchPlaceholder={searchPlaceholder}
-          connected={connected}
-          toasts={toasts}
-          onDismissToast={dismissToast}
-          user={user}
-          onLogout={handleLogout}
-          onOpenMobile={() => setSidebarOpen(true)}
-        />
+            {/* Desktop Top Navigation Links */}
+            <nav className="hidden lg:flex items-center gap-1" aria-label="Primary navigation">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    className={({ isActive }) =>
+                      `inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold transition-all whitespace-nowrap ${
+                        isActive
+                          ? 'bg-[#F27645] text-white shadow-pill'
+                          : 'text-[#B5AEA8] hover:bg-white/[0.08] hover:text-white'
+                      }`
+                    }
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </nav>
+          </div>
 
-        <main className="flex-1 px-4 lg:px-8 py-6 max-w-[1440px] w-full mx-auto">
-          {!hidePageHeader && (subtitle || actions) && (
-            <PageHeader title={title} subtitle={subtitle} actions={actions} />
-          )}
-          {children}
-        </main>
-      </div>
+          {/* Right: Create Project + Live Badge + Notifications + Profile + Mobile Toggle */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            {user?.role === 'TEAM_LEADER' && (
+              <button
+                type="button"
+                onClick={() => navigate('/leader/projects/new')}
+                className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white text-[#111111] text-xs font-bold hover:bg-[#FCF8F4] transition-colors whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5 text-[#F27645] stroke-[2.5]" />
+                New Project
+              </button>
+            )}
+
+            <div
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold border ${
+                connected
+                  ? 'bg-[#78AD83]/15 text-[#9DD0A7] border-[#78AD83]/30'
+                  : 'bg-white/5 text-[#B5AEA8] border-white/15'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${connected ? 'bg-[#78AD83] animate-pulse' : 'bg-[#89817B]'}`} />
+              <span>{connected ? 'Live' : 'Syncing'}</span>
+            </div>
+
+            <NotificationPanel toasts={toasts} connected={connected} onDismiss={dismissToast} />
+            <ProfileDropdown user={user} onLogout={handleLogout} />
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="lg:hidden w-9 h-9 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-white"
+              aria-label="Toggle navigation menu"
+            >
+              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Dropdown Navigation */}
+        {mobileMenuOpen && (
+          <div className="lg:hidden border-t border-[#262422] bg-[#151413] px-4 py-3 space-y-1.5">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+                      isActive
+                        ? 'bg-[#F27645] text-white'
+                        : 'text-[#D8D1CC] hover:bg-white/[0.08] hover:text-white'
+                    }`
+                  }
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </NavLink>
+              );
+            })}
+            {user?.role === 'TEAM_LEADER' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  navigate('/leader/projects/new');
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-white text-[#111111] text-xs font-bold mt-2"
+              >
+                <Plus className="w-4 h-4 text-[#F27645]" />
+                Create New Project
+              </button>
+            )}
+          </div>
+        )}
+      </header>
+
+      {/* Full-Width Main Workspace */}
+      <main className="flex-1 px-4 lg:px-8 py-6 max-w-[1520px] w-full mx-auto">
+        {!hidePageHeader && (
+          <PageHeader
+            title={title}
+            breadcrumb={breadcrumb}
+            subtitle={subtitle}
+            actions={actions}
+            searchValue={searchValue}
+            onSearchChange={onSearchChange}
+            searchPlaceholder={searchPlaceholder}
+          />
+        )}
+        {children}
+      </main>
 
       {/* Subtle Warm Live Sync Toasts */}
       {toasts.length > 0 && (

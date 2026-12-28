@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpDown, Eye, Sparkles, Trash2, FolderKanban } from 'lucide-react';
+import { ArrowUpDown, Eye, Sparkles, Trash2, FolderKanban, ChevronLeft, ChevronRight } from 'lucide-react';
 import { StatusBadge, MiniProgressRing, SearchBar, EmptyState } from './ui';
 
 /**
@@ -23,10 +23,17 @@ export default function ProjectSummaryTable({
   const [localSearch, setLocalSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState(normalizedInitial);
   const [sortBy, setSortBy] = useState({ key: 'deadline', dir: 'asc' });
+  const [pageSize, setPageSize] = useState(10); // 10 | 5 | 20 | 50 | 0 (All)
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     setStatusFilter(normalizedInitial);
+    setCurrentPage(1);
   }, [normalizedInitial]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, statusFilter, pageSize]);
 
   const search = searchTermExternal !== undefined ? searchTermExternal : localSearch;
 
@@ -58,6 +65,15 @@ export default function ProjectSummaryTable({
       return String(a.deadline || '').localeCompare(String(b.deadline || '')) * mul;
     });
   }, [projects, search, statusFilter, sortBy]);
+
+  const totalFiltered = filtered.length;
+  const effectivePageSize = pageSize > 0 ? pageSize : Math.max(1, totalFiltered);
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / effectivePageSize));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIdx = (safePage - 1) * effectivePageSize;
+  const pagedProjects = pageSize > 0 ? filtered.slice(startIdx, startIdx + effectivePageSize) : filtered;
+  const showingFrom = totalFiltered === 0 ? 0 : startIdx + 1;
+  const showingTo = pageSize > 0 ? Math.min(totalFiltered, startIdx + effectivePageSize) : totalFiltered;
 
   const statuses = ['ALL', 'ACTIVE', 'PLANNING', 'DELAYED', 'COMPLETED'];
 
@@ -138,7 +154,7 @@ export default function ProjectSummaryTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFE4DC]">
-              {filtered.map((p) => (
+              {pagedProjects.map((p) => (
                 <tr key={p.id} className="hover:bg-[#F6EFE9]/60 transition-colors">
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-2.5 min-w-[180px]">
@@ -214,6 +230,59 @@ export default function ProjectSummaryTable({
               ))}
             </tbody>
           </table>
+
+          {/* Pagination Footer: Rows per page + Arrow Navigation */}
+          <div className="px-5 py-3.5 border-t border-[#E9DCD5] bg-[#FBF6F2]/70 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-3 text-[#89817B]">
+              <label className="inline-flex items-center gap-2 font-medium">
+                <span>Rows per page:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  className="rounded-full border border-[#DCCDC5] bg-white px-2.5 py-1 text-xs font-semibold text-[#242321] focus:outline-none focus:ring-2 focus:ring-[#F27645]/25 focus:border-[#F27645]"
+                >
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                  <option value={20}>20</option>
+                  <option value={50}>50</option>
+                  <option value={0}>All</option>
+                </select>
+              </label>
+              <span className="tabular-nums">
+                Showing <strong className="text-[#242321]">{showingFrom}–{showingTo}</strong> of{' '}
+                <strong className="text-[#242321]">{totalFiltered}</strong>
+              </span>
+            </div>
+
+            {pageSize > 0 && (
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-medium text-[#89817B] tabular-nums mr-1">
+                  Page <strong className="text-[#242321]">{safePage}</strong> of{' '}
+                  <strong className="text-[#242321]">{totalPages}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1}
+                  className="w-8 h-8 rounded-full border border-[#DCCDC5] bg-white flex items-center justify-center text-[#242321] hover:bg-[#FDECE4] hover:border-[#F27645]/60 hover:text-[#E96335] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                  aria-label="Previous page"
+                  title="Previous page"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={safePage >= totalPages}
+                  className="w-8 h-8 rounded-full border border-[#DCCDC5] bg-white flex items-center justify-center text-[#242321] hover:bg-[#FDECE4] hover:border-[#F27645]/60 hover:text-[#E96335] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                  aria-label="Next page"
+                  title="Next page"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
