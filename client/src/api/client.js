@@ -40,10 +40,12 @@ export class ApiError extends Error {
 export async function apiRequest(path, options = {}) {
   const token = getToken();
   const isFormData = options.body instanceof FormData;
+  const hasBody = options.body !== undefined && options.body !== null;
+  const isHealthCheck = path === '/api/health' || path.startsWith('/api/health?');
 
   const headers = {
-    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(hasBody && !isFormData ? { 'Content-Type': 'application/json' } : {}),
+    ...(token && !isHealthCheck ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {}),
   };
 

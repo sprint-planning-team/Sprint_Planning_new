@@ -124,25 +124,37 @@ export default function LoginPage() {
 
   useEffect(() => {
     let active = true;
+    let retryTimer = null;
     const wakeTimer = setTimeout(() => {
       if (active) setServerStatus((prev) => (prev === 'checking' ? 'waking' : prev));
     }, 1500);
 
-    api
-      .get('/api/health')
-      .then(() => {
-        if (active) setServerStatus('ready');
-      })
-      .catch(() => {
-        if (active) setServerStatus('offline');
-      })
-      .finally(() => {
-        clearTimeout(wakeTimer);
-      });
+    const retryDelays = [2000, 3000, 4000, 5000, 5000];
+    const checkHealth = async (attempt = 0) => {
+      try {
+        await api.get('/api/health');
+        if (active) {
+          clearTimeout(wakeTimer);
+          setServerStatus('ready');
+        }
+      } catch {
+        if (!active) return;
+        if (attempt < retryDelays.length) {
+          setServerStatus((prev) => (prev === 'ready' ? 'ready' : 'waking'));
+          retryTimer = setTimeout(() => checkHealth(attempt + 1), retryDelays[attempt]);
+        } else {
+          clearTimeout(wakeTimer);
+          setServerStatus((prev) => (prev === 'ready' ? 'ready' : 'offline'));
+        }
+      }
+    };
+
+    checkHealth();
 
     return () => {
       active = false;
       clearTimeout(wakeTimer);
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, []);
 
