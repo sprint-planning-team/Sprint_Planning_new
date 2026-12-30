@@ -31,7 +31,7 @@ import { useSync } from '../context/SyncContext';
 export default function TeamLeadProjectDetailsPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
-  const { subscribe } = useSync();
+  const { subscribe, pushToast } = useSync();
   const [project, setProject] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -59,14 +59,17 @@ export default function TeamLeadProjectDetailsPage() {
 
   useEffect(() => {
     return subscribe((msg) => {
-      if (
-        ['progress:updated', 'project:approved', 'project:updated', 'assignment:updated'].includes(msg.type) &&
-        Number(msg.payload?.projectId) === Number(projectId)
-      ) {
+      if (Number(msg.payload?.projectId) !== Number(projectId)) return;
+      if (msg.type === 'project:deleted') {
+        pushToast('This project was deleted.', 'info');
+        navigate('/leader/projects', { replace: true });
+        return;
+      }
+      if (['progress:updated', 'project:approved', 'project:updated', 'assignment:updated'].includes(msg.type)) {
         loadProject();
       }
     });
-  }, [subscribe, loadProject, projectId]);
+  }, [subscribe, loadProject, projectId, navigate, pushToast]);
 
   const currentSprint = project?.current_sprint || null;
   const assignedEmployees = project?.employeeProgress || [];

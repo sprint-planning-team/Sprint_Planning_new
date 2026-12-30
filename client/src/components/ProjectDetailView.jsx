@@ -16,6 +16,7 @@ import {
   Loader2,
   Mail,
   Send,
+  Trash2,
 } from 'lucide-react';
 import { Avatar, Badge, StatusBadge, PriorityBadge, ProgressBar, Alert, Modal, SprintPagination } from './ui';
 import { SprintTimelineBar } from './charts';
@@ -23,7 +24,7 @@ import { api } from '../api/client';
 
 const SPRINTS_PER_PAGE = 2;
 
-export default function ProjectDetailView({ project, readOnly = true, onOpenWizard }) {
+export default function ProjectDetailView({ project, readOnly = true, onOpenWizard, onDelete }) {
   const [activeTab, setActiveTab] = useState('sprints');
   const [sprintPage, setSprintPage] = useState(1);
   const sprintsSectionRef = useRef(null);
@@ -178,6 +179,16 @@ export default function ProjectDetailView({ project, readOnly = true, onOpenWiza
               <button className="btn-primary" onClick={() => onOpenWizard(project.id)}>
                 <Sparkles className="w-4 h-4" />
                 Edit Plan & Allocate
+              </button>
+            )}
+            {onDelete && (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#EFCBC5] bg-[#FAEBE8] text-[#9A3F30] hover:bg-[#F5D7D1] hover:border-[#D97868] text-xs font-semibold transition-colors"
+                onClick={() => onDelete(project)}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete Project
               </button>
             )}
           </div>

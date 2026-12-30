@@ -69,7 +69,7 @@ export default function EmployeeDashboard({ section = 'workspace' }) {
 
   useEffect(() => {
     return subscribe((msg) => {
-      if (['progress:updated', 'assignment:updated', 'project:approved'].includes(msg.type)) {
+      if (['progress:updated', 'assignment:updated', 'project:approved', 'project:deleted'].includes(msg.type)) {
         fetchWorkspace();
       }
     });

@@ -128,11 +128,17 @@ export default function EmployeeUpdateSheet() {
   useEffect(() => {
     if (!unlockToken) return undefined;
     return subscribe((msg) => {
+      if (msg.type === 'project:deleted' && Number(msg.payload?.projectId) === Number(projectId)) {
+        sessionStorage.removeItem(unlockStorageKey(projectId));
+        pushToast('This project was deleted by your Company Head.', 'info');
+        navigate('/employee', { replace: true });
+        return;
+      }
       if (['progress:updated', 'assignment:updated'].includes(msg.type)) {
         loadSheet(unlockToken);
       }
     });
-  }, [subscribe, unlockToken, loadSheet]);
+  }, [subscribe, unlockToken, loadSheet, projectId, navigate, pushToast]);
 
   const handleUnlockHere = async (e) => {
     e.preventDefault();

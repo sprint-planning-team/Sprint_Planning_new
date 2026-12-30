@@ -27,6 +27,7 @@ import {
   Alert,
   DateRangeFilter,
   EmptyState,
+  ConfirmationDialog,
 } from '../components/ui';
 import {
   ProgressGauge,
@@ -64,6 +65,8 @@ export default function CompanyHeadDashboard({ section = 'overview' }) {
   const [error, setError] = useState('');
   const [selectedProject, setSelectedProject] = useState(null);
   const [loadingProject, setLoadingProject] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [dateRange, setDateRange] = useState('all');
   const [activityFilter, setActivityFilter] = useState('ALL');
@@ -114,12 +117,51 @@ export default function CompanyHeadDashboard({ section = 'overview' }) {
     return subscribe((msg) => {
       if (['progress:updated', 'project:approved', 'project:updated', 'assignment:updated', 'project:deleted'].includes(msg.type)) {
         fetchOverview();
-        if (selectedProject && msg.payload?.projectId === selectedProject.id) {
-          openProject(selectedProject.id);
+        if (selectedProject && Number(msg.payload?.projectId) === Number(selectedProject.id)) {
+          if (msg.type === 'project:deleted') {
+            setSelectedProject(null);
+          } else {
+            openProject(selectedProject.id);
+          }
         }
       }
     });
   }, [subscribe, fetchOverview, selectedProject, openProject]);
+
+  const handleDeleteProject = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api.del(`/api/projects/${deleteTarget.id}`);
+      pushToast(`Deleted project "${deleteTarget.name}" (${deleteTarget.code})`, 'info');
+      if (selectedProject?.id === deleteTarget.id) {
+        setSelectedProject(null);
+      }
+      setDeleteTarget(null);
+      fetchOverview();
+    } catch (err) {
+      setError(err.message || 'Could not delete project.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const deleteConfirmDialog = (
+    <ConfirmationDialog
+      open={Boolean(deleteTarget)}
+      title="Delete Project Permanently?"
+      message={
+        deleteTarget
+          ? `Are you sure you want to permanently delete "${deleteTarget.name}" (${deleteTarget.code}, status: ${deleteTarget.status})? All sprints, tasks, assignments, and daily progress history for this project will be removed and assigned team capacity will be freed.`
+          : ''
+      }
+      confirmLabel="Delete Project"
+      variant="danger"
+      loading={deleting}
+      onConfirm={handleDeleteProject}
+      onCancel={() => setDeleteTarget(null)}
+    />
+  );
 
   const filteredProjects = useMemo(
     () => filterProjectsByDateRange(data?.projects || [], dateRange),
@@ -160,8 +202,13 @@ export default function CompanyHeadDashboard({ section = 'overview' }) {
         {loadingProject ? (
           <LoadingSkeleton type="table" rows={6} />
         ) : (
-          <ProjectDetailView project={selectedProject} readOnly />
+          <ProjectDetailView
+            project={selectedProject}
+            readOnly
+            onDelete={(p) => setDeleteTarget(p)}
+          />
         )}
+        {deleteConfirmDialog}
       </Layout>
     );
   }
@@ -175,7 +222,7 @@ export default function CompanyHeadDashboard({ section = 'overview' }) {
 
   const subtitleMap = {
     overview: `${data?.organization?.name || 'Organization'} — isolated executive oversight and live team workload`,
-    projects: 'Read-only directory strictly within your organization — inspect sprints, timelines, and delays',
+    projects: 'Organization directory — inspect sprints, timelines, delays, or delete projects at any time',
     teams: 'Team performance comparison, capacity utilization, and employee productivity',
     organization: 'Bulk-import Excel/CSV rosters, add Team Leads & Employees manually, and track invite emails',
   };
@@ -361,6 +408,8 @@ export default function CompanyHeadDashboard({ section = 'overview' }) {
                     }
                     searchTermExternal={searchTerm}
                     onInspect={(p) => openProject(p.id)}
+                    onDelete={(p) => setDeleteTarget(p)}
+                    allowDeleteAnyStatus
                   />
                 </div>
 
@@ -493,6 +542,8 @@ export default function CompanyHeadDashboard({ section = 'overview' }) {
                   searchTermExternal={searchTerm}
                   initialStatusFilter={searchParams.get('status')?.toUpperCase() || 'ALL'}
                   onInspect={(p) => openProject(p.id)}
+                  onDelete={(p) => setDeleteTarget(p)}
+                  allowDeleteAnyStatus
                 />
               </div>
               <div className="lg:col-span-4 card p-5">
@@ -642,6 +693,7 @@ export default function CompanyHeadDashboard({ section = 'overview' }) {
           )}
         </div>
       )}
+      {deleteConfirmDialog}
     </Layout>
   );
 }

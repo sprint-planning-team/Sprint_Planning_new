@@ -1285,21 +1285,69 @@ router.post('/:id/approve', async (req, res, next) => {
   }
 });
 
-// DELETE /api/projects/:id — only planning/draft projects by managing Team Leader
+// DELETE /api/projects/:id — Company Head can delete any org project at any time; Team Leader can delete draft/planning projects they manage
 router.delete('/:id', async (req, res, next) => {
   try {
     const projectId = parsePositiveInt(req.params.id, 'project ID');
-    if (!(await canManageProject(req.user, projectId))) {
+    const isCompanyHead = req.user.role === 'COMPANY_HEAD';
+    if (!isCompanyHead && !(await canManageProject(req.user, projectId))) {
       throw new HttpError(403, 'You do not have permission to delete this project.');
     }
+
     const project = await queryOne(`SELECT * FROM projects WHERE id = $1`, [projectId]);
-    if (!project) throw new HttpError(404, 'Project not found.');
-    if (!['DRAFT', 'PLANNING'].includes(project.status)) {
-      throw new HttpError(400, 'Only draft or planning projects can be deleted.');
+    if (!project || !req.user.organization_id || Number(project.organization_id) !== Number(req.user.organization_id)) {
+      throw new HttpError(403, 'You do not have permission to delete this project.');
     }
-    await query(`DELETE FROM projects WHERE id = $1`, [projectId]);
-    broadcastProjectSync(projectId, project.team_id, [], 'project:deleted', { projectId }, project.organization_id);
-    res.json({ message: 'Draft project deleted.' });
+
+    if (!isCompanyHead && !['DRAFT', 'PLANNING'].includes(project.status)) {
+      throw new HttpError(
+        400,
+        'Only draft or planning projects can be deleted by Team Leaders. Ask your Company Head to delete active or completed projects.'
+      );
+    }
+
+    const assigneeRows = await queryAll(
+      `SELECT DISTINCT ta.employee_id
+       FROM task_assignments ta
+       JOIN tasks t ON t.id = ta.task_id
+       WHERE t.project_id = $1`,
+      [projectId]
+    );
+    const assigneeIds = assigneeRows.map((r) => r.employee_id);
+
+    await runTransaction(async () => {
+      await query(`DELETE FROM projects WHERE id = $1`, [projectId]);
+      await logActivity({
+        projectId: null,
+        actor: req.user,
+        action: 'PROJECT_DELETED',
+        entityType: 'PROJECT',
+        entityId: projectId,
+        summary: `Deleted project "${project.name}" (${project.code}) [${project.status}].`,
+        metadata: {
+          projectCode: project.code,
+          projectName: project.name,
+          previousStatus: project.status,
+          teamId: project.team_id,
+        },
+      });
+    });
+
+    broadcastProjectSync(
+      projectId,
+      project.team_id,
+      assigneeIds,
+      'project:deleted',
+      { projectId, name: project.name, code: project.code },
+      project.organization_id
+    );
+
+    res.json({
+      message: ['DRAFT', 'PLANNING'].includes(project.status)
+        ? 'Draft project deleted.'
+        : `Project "${project.name}" deleted permanently.`,
+      deletedProjectId: projectId,
+    });
   } catch (err) {
     next(err);
   }

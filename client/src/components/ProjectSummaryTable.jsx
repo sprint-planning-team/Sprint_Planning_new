@@ -13,6 +13,7 @@ export default function ProjectSummaryTable({
   onInspect,
   onPlan,
   onDelete,
+  allowDeleteAnyStatus = false,
   showTeam = true,
   searchTermExternal,
   initialStatusFilter = 'ALL',
@@ -206,12 +207,13 @@ export default function ProjectSummaryTable({
                         <Sparkles className="w-3 h-3" /> Plan
                       </button>
                     )}
-                    {onDelete && ['DRAFT', 'PLANNING'].includes(p.status) && (
+                    {onDelete && (allowDeleteAnyStatus || ['DRAFT', 'PLANNING'].includes(p.status)) && (
                       <button
                         type="button"
                         onClick={() => onDelete(p)}
-                        className="inline-flex items-center p-1.5 rounded-full border border-[#E9DCD5] text-[#89817B] hover:text-[#C45D4D] hover:border-[#D97868] transition-colors"
-                        title="Delete draft project"
+                        className="inline-flex items-center p-1.5 rounded-full border border-[#E9DCD5] text-[#89817B] hover:text-[#C45D4D] hover:border-[#D97868] hover:bg-[#FAEBE8]/60 transition-colors"
+                        title={allowDeleteAnyStatus ? `Delete project ${p.code}` : 'Delete draft project'}
+                        aria-label={`Delete project ${p.name}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
