@@ -37,34 +37,71 @@ export class ApiError extends Error {
   }
 }
 
+const WAKE_RETRY_STATUSES = new Set([502, 503, 504]);
+const WAKE_RETRY_DELAYS = [2000, 4000, 6000];
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function apiRequest(path, options = {}) {
+  const { retryOnWake, ...fetchOptions } = options;
   const token = getToken();
-  const isFormData = options.body instanceof FormData;
-  const hasBody = options.body !== undefined && options.body !== null;
-  const isHealthCheck = path === '/api/health' || path.startsWith('/api/health?');
+  const method = String(fetchOptions.method || 'GET').toUpperCase();
+  const isFormData = fetchOptions.body instanceof FormData;
+  const hasBody = fetchOptions.body !== undefined && fetchOptions.body !== null;
+  const isHealthCheck =
+    path === '/api/health' ||
+    path.startsWith('/api/health?') ||
+    path === '/api/live' ||
+    path.startsWith('/api/live?');
+
+  const shouldRetryOnWake =
+    typeof retryOnWake === 'boolean'
+      ? retryOnWake
+      : !isHealthCheck && (method === 'GET' || method === 'HEAD' || path === '/api/auth/login');
 
   const headers = {
     ...(hasBody && !isFormData ? { 'Content-Type': 'application/json' } : {}),
     ...(token && !isHealthCheck ? { Authorization: `Bearer ${token}` } : {}),
-    ...(options.headers || {}),
+    ...(fetchOptions.headers || {}),
   };
 
+  const requestInit = {
+    ...fetchOptions,
+    headers,
+    body: isFormData
+      ? fetchOptions.body
+      : fetchOptions.body !== undefined && typeof fetchOptions.body !== 'string'
+      ? JSON.stringify(fetchOptions.body)
+      : fetchOptions.body,
+  };
+
+  const maxAttempts = shouldRetryOnWake ? WAKE_RETRY_DELAYS.length + 1 : 1;
   let response;
-  try {
-    response = await fetch(resolveApiUrl(path), {
-      ...options,
-      headers,
-      body: isFormData
-        ? options.body
-        : options.body !== undefined && typeof options.body !== 'string'
-        ? JSON.stringify(options.body)
-        : options.body,
-    });
-  } catch {
-    throw new ApiError(
-      'Unable to reach the server. The backend may be waking up — please wait a few seconds and try again.',
-      0
-    );
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      response = await fetch(resolveApiUrl(path), requestInit);
+      if (
+        shouldRetryOnWake &&
+        WAKE_RETRY_STATUSES.has(response.status) &&
+        attempt < maxAttempts - 1
+      ) {
+        await sleep(WAKE_RETRY_DELAYS[attempt]);
+        continue;
+      }
+      break;
+    } catch {
+      if (shouldRetryOnWake && attempt < maxAttempts - 1) {
+        await sleep(WAKE_RETRY_DELAYS[attempt]);
+        continue;
+      }
+      throw new ApiError(
+        'Unable to reach the server. The backend may be waking up — please wait a few seconds and try again.',
+        0
+      );
+    }
   }
 
   const contentType = response.headers.get('content-type') || '';
@@ -75,8 +112,12 @@ export async function apiRequest(path, options = {}) {
       setToken(null);
       window.dispatchEvent(new CustomEvent('sprintiq:unauthorized'));
     }
+    const fallbackError =
+      WAKE_RETRY_STATUSES.has(response.status)
+        ? `Backend API is starting up or temporarily unavailable (HTTP ${response.status}). Please wait a moment and try again.`
+        : `Request failed with status ${response.status}`;
     throw new ApiError(
-      data?.error || `Request failed with status ${response.status}`,
+      data?.error || fallbackError,
       response.status,
       data
     );

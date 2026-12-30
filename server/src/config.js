@@ -20,6 +20,8 @@ const config = {
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
   appUrl: (process.env.APP_URL || process.env.CORS_ORIGIN || 'http://localhost:5173').split(',')[0].trim().replace(/\/$/, ''),
   credentialEncryptionKey: process.env.CREDENTIAL_ENCRYPTION_KEY || '',
+  emailProvider: (process.env.EMAIL_PROVIDER || 'auto').toLowerCase(),
+  brevoApiKey: process.env.BREVO_API_KEY || '',
   smtp: {
     host: process.env.SMTP_HOST || '',
     port: Number(process.env.SMTP_PORT) || 587,
@@ -35,6 +37,12 @@ const config = {
     model: process.env.LLM_MODEL || 'gpt-4o-mini',
     apiKey: process.env.LLM_API_KEY || process.env.OPENAI_API_KEY || '',
     timeoutMs: Number(process.env.LLM_TIMEOUT_MS) || 45000,
+  },
+  dbKeepAlive: {
+    enabled: String(process.env.DB_KEEP_ALIVE_ENABLED || 'false').toLowerCase() === 'true',
+    intervalMs: Math.max(60000, Number(process.env.DB_KEEP_ALIVE_INTERVAL_MS) || 240000),
+    hours: (process.env.DB_KEEP_ALIVE_HOURS || '08:00-20:00').trim(),
+    timezone: (process.env.DB_KEEP_ALIVE_TZ || 'Asia/Kolkata').trim(),
   },
 };
 

@@ -1,0 +1,82 @@
+name: Keep Backend Awake
+
+on:
+  schedule:
+    # Run every 5 minutes (offset from :00/:05 to reduce GitHub runner queue delays)
+    - cron: '3,8,13,18,23,28,33,38,43,48,53,58 * * * *'
+  workflow_dispatch:
+    inputs:
+      endpoint:
+        description: 'Endpoint to ping (auto respects KEEP_DB_AWAKE_MODE)'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - live
+          - health
+
+concurrency:
+  group: keep-backend-awake
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Determine target endpoint and ping Render API
+        env:
+          RENDER_API_URL: ${{ vars.RENDER_API_URL || secrets.RENDER_API_URL }}
+          KEEP_DB_AWAKE_MODE: ${{ vars.KEEP_DB_AWAKE_MODE || 'active-hours' }}
+          KEEP_DB_AWAKE_UTC_HOURS: ${{ vars.KEEP_DB_AWAKE_UTC_HOURS || '02:30-14:30' }}
+          MANUAL_ENDPOINT: ${{ inputs.endpoint || 'auto' }}
+        run: |
+          set -euo pipefail
+
+          BASE_URL="${RENDER_API_URL%/}"
+          if [ -z "$BASE_URL" ]; then
+            echo "::notice::RENDER_API_URL is not configured yet. Add repository variable RENDER_API_URL (e.g. https://your-service.onrender.com) in Settings -> Secrets and variables -> Actions."
+            exit 0
+          fi
+
+          # Always keep Render alive, and selectively hit /api/health to also keep Neon warm
+          TARGET_PATH="/api/live"
+          MODE="$(printf '%s' "$KEEP_DB_AWAKE_MODE" | tr '[:upper:]' '[:lower:]')"
+
+          if [ "$MANUAL_ENDPOINT" = "health" ]; then
+            TARGET_PATH="/api/health"
+          elif [ "$MANUAL_ENDPOINT" = "live" ]; then
+            TARGET_PATH="/api/live"
+          elif [ "$MODE" = "always" ] || [ "$MODE" = "24/7" ]; then
+            TARGET_PATH="/api/health"
+          elif [ "$MODE" = "active-hours" ]; then
+            NOW_HHMM="$(date -u +%H%M)"
+            WINDOW="${KEEP_DB_AWAKE_UTC_HOURS//[[:space:]]/}"
+            START_RAW="${WINDOW%-*}"
+            END_RAW="${WINDOW#*-}"
+            START_HHMM="${START_RAW//:/}"
+            END_HHMM="${END_RAW//:/}"
+
+            if [[ "$START_HHMM" =~ ^[0-9]{4}$ ]] && [[ "$END_HHMM" =~ ^[0-9]{4}$ ]]; then
+              if (( 10#$START_HHMM <= 10#$END_HHMM )); then
+                if (( 10#$NOW_HHMM >= 10#$START_HHMM && 10#$NOW_HHMM < 10#$END_HHMM )); then
+                  TARGET_PATH="/api/health"
+                fi
+              elif (( 10#$NOW_HHMM >= 10#$START_HHMM || 10#$NOW_HHMM < 10#$END_HHMM )); then
+                TARGET_PATH="/api/health"
+              fi
+            fi
+          fi
+
+          FULL_URL="${BASE_URL}${TARGET_PATH}"
+          echo "Pinging ${FULL_URL} (mode=${MODE}, utc=$(date -u +%H:%M))"
+
+          RESPONSE="$(curl --fail --silent --show-error \
+            --max-time 65 \
+            --retry 2 \
+            --retry-delay 5 \
+            --retry-all-errors \
+            "$FULL_URL")"
+
+          echo "Response: ${RESPONSE}"

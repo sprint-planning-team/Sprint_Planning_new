@@ -67,3 +67,28 @@ Password for all initialized accounts: `Password@123`
 | Employee | `sophia.patel@sprintiq.com` | `EMP-202` | Senior Frontend Engineer |
 | Employee | `liam.oconnor@sprintiq.com` | `EMP-301` | Lead ML Engineer |
 | Employee | `ananya.sharma@sprintiq.com` | `EMP-302` | Senior Python Engineer |
+
+## Keeping Render & Neon Awake (Production)
+
+On free plans, **Render** spins down inactive web services after **15 minutes**, and **Neon** suspends idle Postgres computes after **5 minutes** (with a **100 CU-hours/month** Free allowance, equal to ~400 hours/month at `0.25 CU`).
+
+SprintIQ includes two complementary layers to prevent cold-start errors:
+
+1. **Endpoints & In-Process DB Keep-Alive (`server/src/index.js`, `render.yaml`)**
+   - `GET /api/live`: Fast `200 OK` liveness check that keeps the Render web server awake without querying PostgreSQL.
+   - `GET /api/health`: Full health check that warms/queries Neon PostgreSQL.
+   - `DB_KEEP_ALIVE_ENABLED=true` in `render.yaml` pings PostgreSQL (`SELECT 1`) every `240000` ms (4 minutes) during `DB_KEEP_ALIVE_HOURS` (default `08:00-20:00` `Asia/Kolkata`, ~93 CU-hours/month — safely below Neon's 100 CU-hour Free cap). Set `DB_KEEP_ALIVE_HOURS=00:00-24:00` for 24/7 DB keep-alive (requires a paid Neon Launch/Scale plan or staying within monthly quota).
+
+2. **Automated External Keep-Alive Pings (choose GitHub Actions, an external monitor, or both)**
+   - **GitHub Actions (`.github/workflows/keep-awake.yml`)**: Runs every 5 minutes.
+     - In your GitHub repository go to **Settings → Secrets and variables → Actions → Variables** and add:
+       - `RENDER_API_URL` = `https://<your-render-service>.onrender.com`
+       - Optional: `KEEP_DB_AWAKE_MODE` = `active-hours` (default), `always` (24/7 `/api/health`), or `off` (`/api/live` only)
+       - Optional: `KEEP_DB_AWAKE_UTC_HOURS` = `02:30-14:30` (matches `08:00-20:00` IST)
+   - **External Uptime Monitor (recommended alongside GitHub Actions, since GitHub cron can jitter or pause after 60 days without commits)**:
+     - **cron-job.org** (free, supports 4–5 min intervals) or **UptimeRobot** (free, 5-min intervals):
+       - Monitor URL for Render 24/7: `https://<your-render-service>.onrender.com/api/live` every **5–10 minutes** (keeps Render awake 24/7, while `DB_KEEP_ALIVE_ENABLED=true` inside Render keeps Neon warm during `DB_KEEP_ALIVE_HOURS`).
+       - If you want external pings alone to keep both Render & Neon warm 24/7 without active-hour limits, ping `https://<your-render-service>.onrender.com/api/health` every **4 minutes** on cron-job.org (note Neon Free's 100 CU-hr/mo cap).
+
+3. **Zero-Cold-Start Alternative (Paid Plans)**:
+   - Upgrade Render in `render.yaml` from `plan: free` to `plan: starter`, and upgrade Neon to Launch/Scale and disable scale-to-zero (`suspend_timeout_seconds: -1`).

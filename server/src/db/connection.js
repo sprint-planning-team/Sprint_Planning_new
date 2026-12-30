@@ -28,7 +28,9 @@ function buildPoolConfig() {
     ssl: isLocalHost ? false : { rejectUnauthorized: true },
     max: Number(process.env.PG_POOL_MAX) || 10,
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 15000,
+    connectionTimeoutMillis: 30000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
   };
 }
 

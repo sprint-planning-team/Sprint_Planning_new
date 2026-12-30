@@ -97,15 +97,18 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [serverStatus, setServerStatus] = useState('checking'); // checking | waking | ready | offline
+  const [retryTrigger, setRetryTrigger] = useState(0);
 
   useEffect(() => {
     let active = true;
     let retryTimer = null;
+    setServerStatus((prev) => (prev === 'ready' ? 'ready' : 'checking'));
+
     const wakeTimer = setTimeout(() => {
       if (active) setServerStatus((prev) => (prev === 'checking' ? 'waking' : prev));
     }, 1500);
 
-    const retryDelays = [2000, 3000, 4000, 5000, 5000];
+    const retryDelays = [2000, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000];
     const checkHealth = async (attempt = 0) => {
       try {
         await api.get('/api/health');
@@ -132,7 +135,7 @@ export default function LoginPage() {
       clearTimeout(wakeTimer);
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, []);
+  }, [retryTrigger]);
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
@@ -165,6 +168,23 @@ export default function LoginPage() {
     }
   };
 
+  const waitForBackendReady = async (maxWaitMs = 45000) => {
+    const deadline = Date.now() + maxWaitMs;
+    while (Date.now() < deadline) {
+      try {
+        await api.get('/api/health');
+        setServerStatus('ready');
+        return true;
+      } catch {
+        setServerStatus((prev) => (prev === 'ready' ? 'ready' : 'waking'));
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) break;
+        await new Promise((resolve) => setTimeout(resolve, Math.min(2500, remaining)));
+      }
+    }
+    return false;
+  };
+
   const handleSignIn = async (e) => {
     e.preventDefault();
     setError('');
@@ -174,6 +194,13 @@ export default function LoginPage() {
     }
     setSubmitting(true);
     try {
+      if (serverStatus === 'waking') {
+        const awake = await waitForBackendReady(45000);
+        if (!awake) {
+          setServerStatus('offline');
+          throw new Error('Unable to reach the server. Please check that the backend service is running and try again.');
+        }
+      }
       const user = await login(identifier.trim(), password);
       setServerStatus('ready');
       navigate(roleHomePath(user.role), { replace: true });
@@ -214,6 +241,13 @@ export default function LoginPage() {
 
     setSubmitting(true);
     try {
+      if (serverStatus === 'waking') {
+        const awake = await waitForBackendReady(45000);
+        if (!awake) {
+          setServerStatus('offline');
+          throw new Error('Unable to reach the server. Please check that the backend service is running and try again.');
+        }
+      }
       const res = await register({
         fullName: fullName.trim(),
         email: email.trim().toLowerCase(),
@@ -352,7 +386,22 @@ export default function LoginPage() {
             {serverStatus === 'waking' && !error && (
               <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#F2D5C4] bg-[#FDF5EF] px-3.5 py-2.5 text-xs text-[#9A4A24]">
                 <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-[#F27645]" />
-                <span>Waking up server — this can take 15–30 seconds on first visit.</span>
+                <span>Waking up backend API — this can take 30–60 seconds on free-tier cold start.</span>
+              </div>
+            )}
+
+            {serverStatus === 'offline' && !error && (
+              <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-[#EFCBC5] bg-[#FAEBE8] px-3.5 py-2.5 text-xs text-[#9A3F30]">
+                <span>
+                  Backend API is unreachable or still redeploying (`502`). Check your Render service status or retry.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRetryTrigger((n) => n + 1)}
+                  className="shrink-0 font-bold underline hover:opacity-80"
+                >
+                  Retry
+                </button>
               </div>
             )}
 
@@ -406,7 +455,7 @@ export default function LoginPage() {
                   {submitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      Signing in...
+                      {serverStatus === 'waking' ? 'Waking server & signing in...' : 'Signing in...'}
                     </>
                   ) : (
                     'Sign In'

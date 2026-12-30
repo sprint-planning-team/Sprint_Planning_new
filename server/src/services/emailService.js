@@ -8,18 +8,45 @@ function isSmtpConfigured() {
   return Boolean(config.smtp.host && config.smtp.user && config.smtp.pass);
 }
 
+function isBrevoConfigured() {
+  return Boolean(config.brevoApiKey);
+}
+
 function isResendConfigured() {
   return Boolean(config.resendApiKey);
 }
 
+function resolveEmailMode() {
+  const preferred = (config.emailProvider || 'auto').toLowerCase();
+  if (preferred === 'brevo') return isBrevoConfigured() ? 'brevo' : 'none';
+  if (preferred === 'smtp') return isSmtpConfigured() ? 'smtp' : 'none';
+  if (preferred === 'resend') return isResendConfigured() ? 'resend' : 'none';
+
+  // Auto priority: Brevo HTTPS API (port 443, Render-safe) -> SMTP (e.g. Brevo SMTP) -> Resend
+  if (isBrevoConfigured()) return 'brevo';
+  if (isSmtpConfigured()) return 'smtp';
+  if (isResendConfigured()) return 'resend';
+  return 'none';
+}
+
 function isEmailConfigured() {
-  return isResendConfigured() || isSmtpConfigured();
+  return resolveEmailMode() !== 'none';
 }
 
 function getEmailProviderStatus() {
-  if (isResendConfigured()) return { configured: true, mode: 'resend' };
-  if (isSmtpConfigured()) return { configured: true, mode: 'smtp' };
-  return { configured: false, mode: 'none' };
+  const mode = resolveEmailMode();
+  return { configured: mode !== 'none', mode };
+}
+
+function parseFromHeader(rawFrom) {
+  const raw = String(rawFrom || '').trim();
+  const match = raw.match(/^(.*?)\s*<([^>]+)>$/);
+  if (match) {
+    const name = match[1].trim().replace(/^["']|["']$/g, '');
+    const email = match[2].trim();
+    return name ? { name, email } : { email };
+  }
+  return { name: 'SprintIQ', email: raw || 'no-reply@sprintiq.local' };
 }
 
 function getTransporter() {
@@ -100,11 +127,54 @@ async function deliverEmail({
   emailType = 'GENERAL',
   metadata = {},
 }) {
-  const transporter = getTransporter();
+  const mode = resolveEmailMode();
   let status = 'QUEUED_NO_SMTP';
   let errorMessage = '';
 
-  if (isResendConfigured()) {
+  if (mode === 'brevo') {
+    try {
+      const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': config.brevoApiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: parseFromHeader(config.smtp.from),
+          to: [{ email: to }],
+          subject,
+          textContent: text,
+          htmlContent: html,
+        }),
+      });
+      if (!resp.ok) {
+        const errBody = await resp.text().catch(() => '');
+        throw new Error(`Brevo API HTTP ${resp.status}: ${errBody.slice(0, 200)}`);
+      }
+      status = 'SENT';
+    } catch (err) {
+      status = 'FAILED';
+      errorMessage = err.message || 'Brevo API send failed';
+      console.error(`[Email Send Failed - Brevo] to=${to} type=${emailType}: ${errorMessage}`);
+    }
+  } else if (mode === 'smtp') {
+    const transporter = getTransporter();
+    try {
+      await transporter.sendMail({
+        from: config.smtp.from,
+        to,
+        subject,
+        text,
+        html,
+      });
+      status = 'SENT';
+    } catch (err) {
+      status = 'FAILED';
+      errorMessage = err.message || 'SMTP send failed';
+      console.error(`[Email Send Failed - SMTP] to=${to} type=${emailType}: ${errorMessage}`);
+    }
+  } else if (mode === 'resend') {
     try {
       const resp = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -129,21 +199,6 @@ async function deliverEmail({
       status = 'FAILED';
       errorMessage = err.message || 'Resend send failed';
       console.error(`[Email Send Failed - Resend] to=${to} type=${emailType}: ${errorMessage}`);
-    }
-  } else if (transporter) {
-    try {
-      await transporter.sendMail({
-        from: config.smtp.from,
-        to,
-        subject,
-        text,
-        html,
-      });
-      status = 'SENT';
-    } catch (err) {
-      status = 'FAILED';
-      errorMessage = err.message || 'SMTP send failed';
-      console.error(`[Email Send Failed] to=${to} type=${emailType}: ${errorMessage}`);
     }
   } else {
     console.info(
@@ -396,6 +451,7 @@ async function sendOrganizationInviteEmail({
 
 module.exports = {
   isSmtpConfigured,
+  isBrevoConfigured,
   isResendConfigured,
   isEmailConfigured,
   getEmailProviderStatus,
@@ -403,4 +459,5 @@ module.exports = {
   sendOrganizationInviteEmail,
   summarizeDispatch,
   maskPassword,
+  deliverEmail,
 };

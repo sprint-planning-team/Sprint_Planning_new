@@ -29,6 +29,10 @@ services:
         sync: false
       - key: CREDENTIAL_ENCRYPTION_KEY
         generateValue: true
+      - key: EMAIL_PROVIDER
+        value: auto
+      - key: BREVO_API_KEY
+        sync: false
       - key: RESEND_API_KEY
         sync: false
       - key: SMTP_HOST
@@ -43,3 +47,11 @@ services:
         sync: false
       - key: SMTP_FROM
         sync: false
+      - key: DB_KEEP_ALIVE_ENABLED
+        value: "true"
+      - key: DB_KEEP_ALIVE_INTERVAL_MS
+        value: "240000"
+      - key: DB_KEEP_ALIVE_HOURS
+        value: "08:00-20:00"
+      - key: DB_KEEP_ALIVE_TZ
+        value: "Asia/Kolkata"
